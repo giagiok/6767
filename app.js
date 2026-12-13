@@ -316,32 +316,27 @@ function playSnd(i) {
 }
 const wave = i => Array.from({ length: 18 }, (_, j) => `<i style="height:${25 + Math.abs(Math.sin((j + 1) * (i + 2.3) * 1.7) * 75)}%"></i>`).join('');
 $('#snd').innerHTML = SOUNDS.map((n, i) => `<button type="button" role="radio" data-s="${i}"><span>${n}</span><span class="wave" aria-hidden="true">${wave(i)}</span></button>`).join('');
-$('#ints').innerHTML = Object.keys(INTS).map(k => `<button type="button" role="radio" data-i="${k}">${INTS[k].n}<small>${INTS[k].als}% · ${String(INTS[k].dur).replace('.', ',')}s</small></button>`).join('');
+$('#ints').innerHTML = Object.keys(INTS).map(k => `<button type="button" role="radio" data-i="${k}">${INTS[k].n}</button>`).join('');
 $('#cols').innerHTML = COLS.map((c, i) => `<button type="button" role="radio" data-c="${i}" aria-label="${c[0]}" title="${c[0]}" style="background:${c[1]}"></button>`).join('');
 function sync() {
   $$('#snd button').forEach(b => b.setAttribute('aria-checked', +b.dataset.s === st.s));
   $$('#ints button').forEach(b => b.setAttribute('aria-checked', b.dataset.i === st.i));
   $$('#cols button').forEach(b => b.setAttribute('aria-checked', +b.dataset.c === st.c));
   const it = INTS[st.i];
-  $('#intN').textContent = `Si attiva sopra il ${it.als}% dei giri, scoppiettio di ${String(it.dur).replace('.', ',')} secondi.`;
+  $('#alsBar').style.setProperty('--v', it.als + '%');
+  $('#intN').innerHTML = `<span>ALS ≥ <b>${it.als}%</b> giri</span><span>Durata <b>${String(it.dur).replace('.', ',')}s</b></span>`;
   $('#colN').textContent = COLS[st.c][0];
   $('#fV').textContent = st.f.toFixed(1) + '×'; $('#pV').textContent = st.p + '%';
   $('#rF').value = st.f; $('#rP').value = st.p;
-  $('#rF').style.setProperty('--p', ((st.f - .5) / 3 * 100) + '%');
-  $('#rP').style.setProperty('--p', st.p + '%');
-  $('#fpR').textContent = `${st.f.toFixed(1)}× · ${st.p}% · ${INTS[st.i].n}`;
-  const fl = $('#flame');
-  fl.style.setProperty('--fc', COLS[st.c][2] || COLS[st.c][1]);
-  fl.style.setProperty('--fs', (.35 + st.f / 3.5 * .65).toFixed(2));
-  fl.style.setProperty('--fp', (.4 + st.p / 100 * 1.6).toFixed(2));
+  $('#rF').parentElement.style.setProperty('--v', ((st.f - .5) / 3 * 100) + '%');
+  $('#rP').parentElement.style.setProperty('--v', st.p + '%');
 }
 function openCfg(k, id) {
   editK = k; editId = id;
   const l = k && cart.find(x => x.k === k);
   st = l ? { ...l.cfg } : defCfg();
   dlg.classList.toggle('red', (l ? l.m : mode) === 'n');
-  $('#cfgT').textContent = id === 'bd' ? 'Antilag 2.0 · Bundle' : 'Antilag 2.0';
-  $('#cfgK').dataset.text = `// SEZ.B/${id === 'bd' ? '04' : '02'} — Configura il tuo antilag`;
+  $('#cfgT').textContent = 'Configura il tuo Antilag 2.0' + (id === 'bd' ? ' · Bundle' : '');
   $('#cfgOk').textContent = k ? 'Salva modifiche' : 'Aggiungi al carrello';
   sync(); showDlg(dlg); $('.cfg-b', dlg).scrollTop = 0;
 }
@@ -439,7 +434,8 @@ async function loadScene() {
 }
 const timeout = ms => new Promise(r => setTimeout(r, ms));
 
-/* ---------- preloader: shift light che segue il vero caricamento dei modelli ---------- */
+/* ---------- intro: l'interfaccia si avvia e fa apparire il logo ----------
+   barra a segmenti e percentuale seguono il vero caricamento dei modelli 3D */
 const leds = $('#preLeds');
 leds.innerHTML = Array.from({ length: 12 }, (_, i) => `<b class="${i > 9 ? 'w' : ''}"></b>`).join('');
 const ledEls = [...leds.children];
@@ -448,8 +444,17 @@ function drawPre() {
   $('#preRpm').textContent = Math.round(pre.p * 100);
   const n = Math.round(pre.p * 12);
   ledEls.forEach((b, i) => b.classList.toggle('on', i < n));
-  const msg = pre.p < .35 ? 'Inizializzazione sistema' : pre.p < .8 ? 'Caricamento modelli 3D' : 'Sincronizzazione';
+  const msg = pre.p < .3 ? 'Avvio sistema' : pre.p < .85 ? 'Caricamento modelli 3D' : 'Sincronizzazione';
   if (msg !== preMsg) { preMsg = msg; scramble($('#preT'), msg, .5); }
+}
+/* riga del log di avvio, in basso a sinistra */
+function bootLog(txt, st = '', cls = '') {
+  const p = document.createElement('p');
+  p.innerHTML = `<span></span>${st ? ` <b class="${cls || 'ok'}">${st}</b>` : ''}`;
+  $('#bootLog').appendChild(p);
+  scramble(p.firstChild, txt, .45);
+  if (ANIM) G.from(p, { opacity: 0, x: -10, duration: .3, ease: 'power2.out' });
+  return p;
 }
 
 async function boot() {
@@ -463,20 +468,51 @@ async function boot() {
   }
   G.registerPlugin(ScrollTrigger, SplitText, MotionPathPlugin);
   ScrollTrigger.config({ ignoreMobileResize: true });
-  const tick = () => { pre.p += (Math.max(pre.target * .97, Math.min(pre.p + .004, .3)) - pre.p) * .12; drawPre(); };
+  G.ticker.lagSmoothing(0);          // l'intro resta in tempo anche se il caricamento rallenta i frame
+  const frame = $('#bootFrame'), box = () => ({ w: Math.min(560, innerWidth * .86), h: Math.min(470, innerHeight * .72) });
+  const c = $('#bootC'), logo = $('.boot-logo', c);
+  // 1) un punto si allunga in una linea, la linea si apre in una cornice; 2) il logo si "accende" dalla scansione
+  G.timeline({ defaults: { ease: 'expo.inOut' } })
+    .set(frame, { width: 2, height: 2 })
+    .to('.boot-line', { scaleX: 1, opacity: 1, duration: .7, ease: 'expo.out' }, .1)
+    .to(frame, { width: () => box().w, duration: .7 }, .1)
+    .to(frame, { height: () => box().h, duration: .8 }, .6)
+    .to('.boot-line', { opacity: 0, duration: .5 }, 1.0)
+    .to(c.children, { opacity: 1, duration: .01 }, .75)
+    .fromTo(logo, { clipPath: 'inset(50% 0% 50% 0%)', filter: 'blur(14px) brightness(2.2)', scale: .92 }, { clipPath: 'inset(0% 0% 0% 0%)', filter: 'blur(0px) brightness(1)', scale: 1, duration: 1.1 }, .75)
+    .fromTo('.boot-sheen', { xPercent: -60 }, { xPercent: 60, duration: 1.4, ease: 'power2.inOut' }, 1.3)
+    .fromTo('.boot-name', { clipPath: 'inset(0% 100% 0% 0%)', x: -20 }, { clipPath: 'inset(0% 0% 0% 0%)', x: 0, duration: .9, ease: 'expo.out' }, 1.25)
+    .fromTo(['#preLeds', '.pre-rpm'], { y: 12, opacity: 0 }, { y: 0, opacity: 1, duration: .6, stagger: .08, ease: 'power3.out' }, 1.45)
+    .to('#bootLog', { opacity: 1, duration: .3 }, .3);
+  bootLog("> AGENZIA OS // V2.0", 'BOOT', 'hi');
+  setTimeout(() => bootLog('> avvio interfaccia ..........', 'OK'), 420);
+  let modelLine = null;
+  setTimeout(() => { modelLine = bootLog('> caricamento modelli 3D .....', '0%', 'hi'); }, 850);
+  const tick = () => {
+    pre.p += (Math.max(pre.target * .97, Math.min(pre.p + .004, .3)) - pre.p) * .12; drawPre();
+    if (modelLine) modelLine.lastChild.textContent = Math.round(pre.p * 100) + '%';
+  };
   G.ticker.add(tick);
-  await Promise.all([ready, document.fonts ? document.fonts.ready : null, timeout(1000)]);
+  await Promise.all([ready, document.fonts ? document.fonts.ready : null, timeout(3200)]);
   G.ticker.remove(tick);
-  await G.to(pre, { p: 1, duration: .35, ease: 'power1.in', onUpdate: drawPre });
+  await G.to(pre, { p: 1, duration: .35, ease: 'power1.in', onUpdate: () => { drawPre(); if (modelLine) modelLine.lastChild.textContent = Math.round(pre.p * 100) + '%'; } });
+  if (modelLine) { modelLine.lastChild.textContent = 'OK'; modelLine.lastChild.className = 'ok'; }
+  bootLog('> sincronizzazione telemetria .', 'OK');
   leds.classList.add('flash');
-  await timeout(260);
+  await timeout(380);
+  bootLog('> benvenuto ne L\'Agenzia', '', '');
 
   placePill(); placeRole(false);
   setupLenis();
   setupMotion();
-  G.to('#pre', { clipPath: 'inset(0 0 100% 0)', duration: .9, ease: 'expo.inOut', onComplete: () => $('#pre').remove() });
-  document.body.classList.remove('loading');
-  intro();
+  // 3) la cornice si allarga fino agli angoli dell'interfaccia del sito e il buio si dissolve
+  G.timeline({ onComplete: () => $('#pre').remove() })
+    .to(c, { scale: 1.06, opacity: 0, filter: 'blur(8px)', duration: .6, ease: 'power2.in' }, 0)
+    .to('#bootLog', { opacity: 0, duration: .3 }, 0)
+    .to(frame, { width: innerWidth - 28, height: innerHeight - 28, duration: .9, ease: 'expo.inOut' }, .15)
+    .to('#pre', { backgroundColor: 'rgba(0,0,0,0)', duration: .8, ease: 'power2.inOut' }, .55)
+    .to('#pre', { opacity: 0, duration: .35 }, 1.0);
+  setTimeout(() => { document.body.classList.remove('loading'); intro(); }, 550);
 }
 
 function setupStatic() {

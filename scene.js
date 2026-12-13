@@ -3,7 +3,8 @@
    (cartella models/, rigenerabili con blender/build_models.py):
      nos.glb   bombola NOS 3.0
      turbo.glb turbocompressore (Antilag 2.0)
-     wheel.glb volante con tasto Launch (Launch Control 2.0)
+     chip.glb  chip a strati luminosi col logo (Launch Control 2.0)
+     garage.glb officina in penombra che fa da sfondo
    Tutto è comandato dallo scroll tramite S.q:
      -1 = hero, 0..3 = i quattro prodotti, 4 = fine pagina
    ========================================================= */
@@ -13,6 +14,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { Reflector } from 'three/addons/objects/Reflector.js';
 
 /* stato condiviso: app.js lo anima con GSAP */
 export const S = {
@@ -175,25 +177,6 @@ function gaugeTexture() {
   return { tex: T.t, draw };
 }
 
-/* ---------- display del volante ---------- */
-function screenTexture() {
-  const T = canvasTex(512, 200), x = T.x;
-  const draw = (rpm, armed, acc) => {
-    x.fillStyle = '#020306'; x.fillRect(0, 0, 512, 200);
-    x.fillStyle = acc; x.fillRect(0, 0, 512, 6);
-    x.font = `500 22px ${MONO}`; x.fillStyle = '#7f8aa8'; x.textBaseline = 'top';
-    x.textAlign = 'left'; x.fillText('LAUNCH CTRL 2.0', 18, 20);
-    x.textAlign = 'right'; x.fillText(armed ? 'ARMED' : 'READY', 494, 20);
-    x.textAlign = 'center'; x.font = `400 92px ${DISPLAY}`;
-    x.fillStyle = armed ? acc : '#eef2ff'; x.fillText(String(rpm), 256, 58);
-    x.font = `500 20px ${MONO}`; x.fillStyle = '#7f8aa8'; x.fillText('RPM', 256, 160);
-    x.fillStyle = '#1a2030'; x.fillRect(18, 182, 476, 8);
-    x.fillStyle = acc; x.fillRect(18, 182, 476 * Math.min(1, rpm / 7000), 8);
-    T.t.needsUpdate = true;
-  };
-  return { tex: T.t, draw };
-}
-
 /* ---------- ambiente da studio: buio, con softbox bianchi e strisce blu (riflessi del cromo) ---------- */
 function studio(pmrem, accent) {
   const env = new THREE.Scene();
@@ -224,7 +207,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x000000);
-  scene.fog = new THREE.Fog(0x000000, 13, 34);
+  scene.fog = new THREE.Fog(0x020306, 18, 72);
 
   const camera = new THREE.PerspectiveCamera(38, 1, .1, 200);
   camera.position.set(0, 0, 9);
@@ -234,26 +217,48 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   scene.environment = envs[0];
   let envI = 0;
 
-  scene.add(new THREE.AmbientLight(0x0a1430, .6));
-  const key = new THREE.DirectionalLight(0xffffff, 1.0); key.position.set(4, 6, 7); scene.add(key);
+  scene.add(new THREE.AmbientLight(0x0a1430, .5));
+  const key = new THREE.DirectionalLight(0xffffff, .9); key.position.set(4, 6, 7); scene.add(key);
   const rim = new THREE.PointLight(COL.blue.clone(), 60, 30, 2); rim.position.set(-5, 2.5, -3); scene.add(rim);
   const under = new THREE.PointLight(COL.blue.clone(), 25, 20, 2); under.position.set(2, -4, 3); scene.add(under);
-
-  /* ---------- alone luminoso dietro al prodotto ---------- */
-  const haloC = document.createElement('canvas'); haloC.width = haloC.height = 256;
-  { const g = haloC.getContext('2d'), gr = g.createRadialGradient(128, 128, 0, 128, 128, 128);
-    gr.addColorStop(0, 'rgba(255,255,255,.9)'); gr.addColorStop(.35, 'rgba(255,255,255,.25)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = gr; g.fillRect(0, 0, 256, 256); }
-  const haloM = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(haloC), color: COL.blue.clone(), transparent: true, opacity: .32, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
-  const halo = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), haloM);
-  halo.position.set(0, 0, -9); scene.add(halo);
+  // occhio di bue dall'alto: crea la pozza di luce sul pavimento sotto al prodotto
+  const spot = new THREE.SpotLight(0xdfe8ff, 160, 40, .4, .9, 2);
+  spot.position.set(3, 9, -4); spot.target.position.set(3, -6, -2); scene.add(spot, spot.target);
 
   /* ---------- caricamento modelli ---------- */
   const loader = new GLTFLoader();
-  const prog = [0, 0, 0];
-  const load = (url, i) => loader.loadAsync(url, e => { if (e.total) { prog[i] = e.loaded / e.total; onProgress((prog[0] + prog[1] + prog[2]) / 3); } });
-  const [gN, gT, gW] = await Promise.all([load('models/nos.glb', 0), load('models/turbo.glb', 1), load('models/wheel.glb', 2)]);
+  const files = ['nos', 'turbo', 'chip', 'garage'], prog = files.map(() => 0);
+  const load = (n, i) => loader.loadAsync(`models/${n}.glb`, e => { if (e.total) { prog[i] = e.loaded / e.total; onProgress(prog.reduce((a, b) => a + b) / files.length); } });
+  const [gN, gT, gC, gG] = await Promise.all(files.map(load));
   onProgress(1);
+
+  /* ---------- garage in penombra (1 m = 2 unità, pavimento a y = -6) ---------- */
+  const FLOOR = -6;
+  const garage = gG.scene;
+  garage.scale.setScalar(2); garage.position.y = FLOOR;
+  scene.add(garage);
+  const logoTex = new THREE.TextureLoader().load('agenzia-nobg.png', t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true; });
+  logoTex.flipY = false;
+  const gm = {};
+  garage.traverse(o => {
+    if (!o.isMesh) return;
+    const m = o.material; gm[m.name] = m;
+    m.envMapIntensity = .22;
+  });
+  if (gm.G_Logo) Object.assign(gm.G_Logo, { map: logoTex, emissiveMap: logoTex, alphaTest: .35, transparent: true, emissiveIntensity: 1.6 }), gm.G_Logo.emissive.set(0xffffff), gm.G_Logo.needsUpdate = true;
+  if (gm.G_LuceBianca) gm.G_LuceBianca.emissiveIntensity = .32;   // plafoniere morbide: niente abbagliamento
+  const neonM = gm.G_NeonBlu;
+  if (neonM) neonM.emissiveIntensity = .55;
+  const floorM = gm.G_Pavimento;
+  // pavimento lucido: uno specchio sotto al cemento semitrasparente
+  if (floorM && !small()) {
+    const refl = new Reflector(new THREE.PlaneGeometry(40, 80), { textureWidth: innerWidth * .5, textureHeight: innerHeight * .5, color: 0x3a3f4a });
+    refl.rotation.x = -Math.PI / 2; refl.position.set(0, FLOOR - .02, -24);
+    garage.parent.add(refl); garage.userData.refl = refl;
+    floorM.transparent = true; floorM.opacity = .84; floorM.depthWrite = true;
+    floorM.map && (floorM.map.wrapS = floorM.map.wrapT = THREE.RepeatWrapping);
+  }
+  if (floorM && floorM.map) { floorM.map.wrapS = floorM.map.wrapT = THREE.RepeatWrapping; floorM.map.needsUpdate = true; }
 
   const mats = {};
   const prep = (root) => root.traverse(o => {
@@ -280,19 +285,29 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   }
   const bottle = holder(gN, 3.75);
   const turbo = holder(gT, 4.3, Math.PI / 2);
-  const wheel = holder(gW, 3.1);
+  const wheel = holder(gC, 3.2);           // chip del Launch Control (nome "wheel" mantenuto per le posizioni)
   const byName = (g, n) => g.scene.getObjectByName(n);
 
-  // etichetta, manometro, display e LED
+  // etichetta, manometro
   const labelTex = labelTexture();
   const lab = mats.Label; if (lab) { lab.map = labelTex; lab.color.set(0xffffff); lab.roughness = .45; lab.alphaTest = .5; lab.envMapIntensity = .5; lab.needsUpdate = true; }
   const kl = mats.KnobLogo; if (kl) { kl.map = knobTexture(); kl.color.set(0xffffff); kl.roughness = .3; kl.needsUpdate = true; }
   const gauge = gaugeTexture();
   const gf = mats.GaugeFace; if (gf) { gf.map = gauge.tex; gf.color.set(0xffffff); gf.needsUpdate = true; }
-  const scr = screenTexture();
-  const sm = mats.Screen; if (sm) { sm.map = scr.tex; sm.emissiveMap = scr.tex; sm.emissive.set(0xffffff); sm.emissiveIntensity = 1.1; sm.color.set(0xffffff); sm.needsUpdate = true; }
-  const leds = Array.from({ length: 9 }, (_, i) => mats['LED' + i]).filter(Boolean);
-  const launchM = mats.LaunchGlow;
+  // chip: logo dell'Agenzia sul coperchio e profili luminosi che scorrono
+  const cl = mats.ChipLogo;
+  // logo ingrandito: il PNG ha margini trasparenti
+  const chipLogoTex = new THREE.TextureLoader().load('agenzia-nobg.png', t => { t.needsUpdate = true; });
+  Object.assign(chipLogoTex, { flipY: false, colorSpace: THREE.SRGBColorSpace, anisotropy: 8 });
+  chipLogoTex.repeat.set(.72, .72); chipLogoTex.offset.set(.14, .14);
+  if (cl) { Object.assign(cl, { map: chipLogoTex, emissiveMap: chipLogoTex, alphaTest: .35, transparent: true, emissiveIntensity: .45, roughness: .3 }); cl.color.set(0xffffff); cl.emissive.set(0xffffff); cl.needsUpdate = true; }
+  const chipGlow = mats.ChipGlow;
+  const glowTex = chipGlow && (chipGlow.emissiveMap || chipGlow.map);
+  if (chipGlow) {
+    if (!chipGlow.emissiveMap) chipGlow.emissiveMap = glowTex;
+    glowTex.wrapS = THREE.RepeatWrapping; glowTex.needsUpdate = true;
+    chipGlow.emissive.set(0xffffff); chipGlow.emissiveIntensity = 2; chipGlow.toneMapped = false; chipGlow.needsUpdate = true;
+  }
   const paint = mats.VernicePerlata;
 
   // pezzi del turbo per montaggio e vista esplosa (offset in coordinate glTF: x, z_blender, -y_blender)
@@ -359,7 +374,8 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   resize();
 
   /* ---------- dove sta ogni oggetto in ogni tappa della storia ---------- */
-  const H = (side = 1) => ({ x: side * 2.5, y: -1.5, z: -28, s: .5, ry: side * 3.6, rx: .5, hid: true });
+  // fuori scena: si allontana nella penombra del garage rimpicciolendo
+  const H = (side = 1) => ({ x: side * 3, y: -.5, z: -22, s: .03, ry: side * 3.6, rx: .5, hid: true });
   function anchors() {
     const vh = 2 * Math.tan(THREE.MathUtils.degToRad(19)) * 9, vw = vh * camera.aspect;
     const wide = camera.aspect > 1.05;
@@ -368,14 +384,14 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     const A = (x, y, z, s, ry, rx) => ({ x, y, z, s, ry, rx });
     return {
       turbo: {
-        '-1': wide ? A(vw * .2, -.2, 0, 1.08 * f, -.55, -.18) : A(0, -vh * .2, -.6, f * 1.05, -.55, -.18),
+        '-1': wide ? A(vw * .27, -.3, -.5, .95 * f, -.55, -.18) : A(0, -vh * .2, -.6, f * 1.05, -.55, -.18),
         0: H(-1), 1: A(sx, sy, 0, .98 * f, -.6, -.14), 2: H(1),
         3: A(sx - (wide ? 1.0 : .55), sy + (wide ? .6 : .45), -.3, .64 * f, -.75, -.16), 4: H(-1),
       },
       bottle: { '-1': H(1), 0: A(sx, sy - .05, 0, .98 * f, 0, 0), 1: H(-1), 2: H(1), 3: H(-1), 4: H(1) },
       wheel: {
-        '-1': H(1), 0: H(1), 1: H(1), 2: A(sx, sy, 0, f, -.35, .04),
-        3: A(sx + (wide ? .75 : .6), sy - (wide ? .62 : .55), .3, .66 * f, -.42, .06), 4: H(1),
+        '-1': H(1), 0: H(1), 1: H(1), 2: A(sx, sy, 0, f, -.45, .8),
+        3: A(sx + (wide ? .8 : .6), sy - (wide ? .65 : .55), .3, .7 * f, -.5, .85), 4: H(1),
       },
       sx, sy,
     };
@@ -408,7 +424,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     // colori: blu <-> fuoco
     accent.copy(COL.blue).lerp(COL.red, S.mode);
     glowC.copy(COL.cyan).lerp(COL.amber, S.mode);
-    rim.color.copy(accent); under.color.copy(accent); haloM.color.copy(accent);
+    rim.color.copy(accent); under.color.copy(accent);
     dMat.color.copy(glowC);
     if (paint) paint.color.copy(COL.paintB).lerp(COL.paintR, S.mode);
     const wantEnv = S.mode > .5 ? 1 : 0;
@@ -424,22 +440,25 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
       for (const p of ['x', 'y', 'z', 's', 'ry', 'rx']) c[p] += (t[p] - c[p]) * k;
       o.position.set(c.x, c.y, c.z);
       o.scale.setScalar(Math.max(.001, c.s * o.userData.unit));
-      o.visible = !(t.hid && c.z < -24);
+      o.visible = !(t.hid && c.s < .06);
     }
-    // alone dietro al prodotto attivo
-    halo.position.x += ((qs < -.5 ? an.turbo['-1'].x : an.sx) - halo.position.x) * k;
-    halo.position.y += ((qs < -.5 ? an.turbo['-1'].y : an.sy) - halo.position.y) * k;
-    haloM.opacity = (.11 + Math.sin(time * 1.3) * .02 + wSm * .12) * (1 - clamp01((qs - 3.3) * 2));
+    // garage: scorrendo avanzi lentamente al suo interno; la luce segue il prodotto
+    garage.position.z += ((qs + 1) * 1.1 - garage.position.z) * k;
+    if (garage.userData.refl) garage.userData.refl.position.z = -24 + garage.position.z;
+    const spx = qs < -.5 ? an.turbo['-1'].x : an.sx;
+    spot.position.x += (spx - spot.position.x) * k; spot.target.position.x = spot.position.x;
+    if (neonM) neonM.emissive.copy(accent);
 
     const mx = S.mx, my = S.my, idle = reduced ? 0 : Math.sin(time * .5) * .12;
 
     // turbo: montaggio (intro) + vista esplosa (hero)
     const ex = S.explode * (1 - clamp01(qs + 1)) * (reduced ? 0 : 1);
     const E = Math.max(1 - S.assemble, ex);
+    const spread = ex >= 1 - S.assemble ? 1 : .45;      // il montaggio iniziale parte da pezzi meno sparpagliati
     const nP = tParts.length;
     for (const p of tParts) {
       const e = easeInOut(clamp01(E * 1.35 - (p.d / nP) * .35));
-      p.o.position.copy(p.off).multiplyScalar(e);
+      p.o.position.copy(p.off).multiplyScalar(e * spread);
     }
     const spin = dt * (reduced ? .8 : 4 + wSm * 50);
     if (compWheel) compWheel.rotation.y += spin;
@@ -461,20 +480,12 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     wheel.rotation.x = cw.rx + my * .18;
     wheel.rotation.z = Math.sin(time * .7) * .04;
 
-    // volante: shift light e display che salgono fino al "LAUNCH"
-    if (wheel.visible && leds.length) {
+    // chip: i colori scorrono lungo i profili, ogni 3,6 s un impulso "launch"
+    if (wheel.visible && chipGlow) {
       ledT += dt;
-      const cyc = (ledT % 3.6) / 3.6, armed = cyc > .72;
-      const rpm = armed ? 4500 : Math.round(900 + smooth(clamp01(cyc / .72)) * 3600);
-      const lit = Math.min(9, Math.floor(clamp01((rpm - 900) / 3600) * 9.99));
-      leds.forEach((m, i) => {
-        if (armed) m.emissive.copy(accent).multiplyScalar(Math.sin(time * 28) > 0 ? 4 : .4);
-        else if (i < lit) m.emissive.set(i < 3 ? 0x19ff5a : i < 6 ? 0xffc21a : 0xff2a1a).multiplyScalar(3);
-        else m.emissive.setRGB(.02, .02, .03);
-      });
-      if (launchM) { launchM.emissive.copy(accent); launchM.emissiveIntensity = armed ? 6 : 1.5 + Math.sin(time * 4) * .8; }
-      scrT -= dt;
-      if (scrT < 0) { scrT = .08; scr.draw(rpm, armed, '#' + accent.getHexString()); }
+      const cyc = (ledT % 3.6) / 3.6, burst = cyc > .82 ? Math.sin((cyc - .82) / .18 * Math.PI) : 0;
+      glowTex.offset.x = (glowTex.offset.x + dt * (reduced ? .02 : .12 + burst * .8)) % 1;
+      chipGlow.emissiveIntensity = 1.6 + Math.sin(time * 2.2) * .25 + burst * 2.4;
     }
     // manometro NOS
     if (bottle.visible) gauge.draw(1000 + Math.sin(time * 1.7) * 40 + (purges ? -120 : 0));

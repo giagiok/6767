@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bruno+Ace+SC&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@1,125,800;1,125,900&family=Bruno+Ace+SC&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <script>
   /* nasconde i titoli finche' l'intro animata non parte (solo se le animazioni sono attive) */
@@ -37,14 +37,16 @@
 <canvas id="gl" aria-hidden="true"></canvas>
 <div class="grain" aria-hidden="true"></div>
 
-<!-- preloader: shift light + avanzamento reale del caricamento dei modelli -->
+<!-- intro: l'interfaccia si avvia e fa apparire il logo (avanzamento reale del caricamento dei modelli) -->
 <div id="pre" role="status" aria-label="Caricamento">
-  <div class="pre-in">
-    <img src="agenzia-nobg.png" alt="" class="pre-logo" width="200" height="200">
-    <p class="pre-t mono" id="preT">Inizializzazione sistema</p>
+  <div class="boot-frame" id="bootFrame" aria-hidden="true"><i class="cn tl"></i><i class="cn tr"></i><i class="cn bl"></i><i class="cn br"></i><i class="boot-line"></i></div>
+  <div class="pre-in" id="bootC">
+    <div class="boot-logo"><img src="agenzia-nobg.png" alt="" class="pre-logo" width="220" height="220"><i class="boot-sheen"></i></div>
+    <p class="boot-name big chrome" aria-hidden="true">L'Agenzia</p>
     <div class="pre-leds" id="preLeds" aria-hidden="true"></div>
-    <p class="pre-rpm mono" aria-hidden="true"><b id="preRpm">0</b>%</p>
+    <p class="pre-rpm mono" aria-hidden="true"><span id="preT">Avvio sistema</span><span><b id="preRpm">0</b>%</span></p>
   </div>
+  <div class="boot-log mono" id="bootLog" aria-hidden="true"></div>
 </div>
 
 <!-- interfaccia HUD fissa -->
@@ -164,42 +166,41 @@
 <dialog id="cfg" class="hud-dlg" aria-labelledby="cfgT">
   <div class="cfg-in">
     <i class="dlg-scan" aria-hidden="true"></i>
-    <i class="cn tl" aria-hidden="true"></i><i class="cn tr" aria-hidden="true"></i><i class="cn bl" aria-hidden="true"></i><i class="cn br" aria-hidden="true"></i>
-    <header class="d-head" data-in>
+    <i class="cfg-stripes" aria-hidden="true"></i>
+    <header class="cfg-h" data-in>
       <div>
-        <p class="kicker mono" data-scramble id="cfgK">// SEZ.B/02 — Configuratore</p>
-        <h2 id="cfgT" class="chrome">Antilag 2.0</h2>
+        <h2 id="cfgT" class="big chrome">Configura il tuo Antilag 2.0</h2>
+        <p class="cfg-sub">Scegli come deve suonare e apparire. Potrai modificare tutto dal carrello.</p>
       </div>
       <button type="button" class="x" id="cfgX" aria-label="Chiudi">×</button>
     </header>
     <div class="cfg-b">
       <fieldset data-in>
-        <legend class="mono"><b>01</b> // Suono</legend>
-        <div class="opts snd" id="snd"></div>
-        <p class="note">Tocca un suono per ascoltarlo.</p>
+        <legend class="sec"><b>01</b>Mappa suono</legend>
+        <div class="snd" id="snd" role="radiogroup" aria-label="Mappa suono"></div>
       </fieldset>
       <fieldset data-in>
-        <legend class="mono"><b>02</b> // Intensità</legend>
-        <div class="opts ints" id="ints"></div>
-        <p class="note" id="intN"></p>
+        <legend class="sec"><b>02</b>Intensità</legend>
+        <div class="ints" id="ints" role="radiogroup" aria-label="Intensità"></div>
+        <div class="seg als" id="alsBar" aria-hidden="true"></div>
+        <p class="als-r" id="intN"><span>ALS ≥ <b>65%</b> giri</span><span>Durata <b>1.2s</b></span></p>
       </fieldset>
       <fieldset data-in>
-        <legend class="mono"><b>03</b> // Colore della fiamma: <span id="colN">Originale</span></legend>
-        <div class="sw" id="cols"></div>
+        <legend class="sec"><b>03</b>Colore fiamma<span class="sec-v" id="colN">Originale</span></legend>
+        <div class="sw" id="cols" role="radiogroup" aria-label="Colore fiamma"></div>
       </fieldset>
-      <div class="flame-prev" data-in aria-hidden="true">
-        <span class="fp-l mono">Anteprima // ALS</span><span class="fp-r mono" id="fpR">2.4× · 25%</span>
-        <i class="tip"></i><i id="flame"></i><i class="pops"></i>
+      <div class="rng" data-in>
+        <label class="sec" for="rF"><b>04</b>Fiamma<output class="sec-v" id="fV">2.4×</output></label>
+        <div class="seg"><input id="rF" type="range" min="0.5" max="3.5" step="0.1" aria-label="Dimensione fiamma"></div>
       </div>
-      <fieldset class="rngs" data-in>
-        <legend class="mono"><b>04</b> // Fiamma</legend>
-        <label class="rng"><span class="mono">Dimensione fiamma</span><output id="fV">2.4×</output><input id="rF" type="range" min="0.5" max="3.5" step="0.1"></label>
-        <label class="rng"><span class="mono">Scoppiettio</span><output id="pV">25%</output><input id="rP" type="range" min="0" max="100" step="5"></label>
-      </fieldset>
+      <div class="rng" data-in>
+        <label class="sec" for="rP"><b>05</b>Scoppiettio<output class="sec-v" id="pV">25%</output></label>
+        <div class="seg"><input id="rP" type="range" min="0" max="100" step="5" aria-label="Scoppiettio"></div>
+      </div>
     </div>
     <footer class="cfg-f" data-in>
-      <button type="button" class="btn ghost" id="cfgNo">Annulla</button>
-      <button type="button" class="btn primary" id="cfgOk">Aggiungi al carrello</button>
+      <button type="button" class="btn ghost skew" id="cfgNo">Annulla</button>
+      <button type="button" class="btn primary skew" id="cfgOk">Aggiungi al carrello</button>
     </footer>
   </div>
 </dialog>

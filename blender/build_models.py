@@ -1,4 +1,4 @@
-"""
+﻿"""
 L'AGENZIA - generatore dei modelli 3D (Blender 4.x / 5.x)
 ==========================================================
 Crea i tre modelli usati dal sito e li esporta in ../models/ come .glb:
@@ -36,7 +36,7 @@ RZ = lambda d: Matrix.Rotation(math.radians(d), 4, 'Z')
 TR = lambda x, y, z: Matrix.Translation((x, y, z))
 
 
-# ------------------------------------------------------------------ utilità
+# ------------------------------------------------------------------ utilitÃ 
 def lin(h):
     h = h.lstrip('#')
     c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
@@ -597,6 +597,258 @@ def build_wheel():
 
 
 # ================================================================= anteprime
+def grad_img(name, stops, w=256):
+    def f(x, y):
+        t = x / (w - 1)
+        for i in range(len(stops) - 1):
+            a, ca = stops[i]
+            b, cb = stops[i + 1]
+            if a <= t <= b:
+                k = (t - a) / (b - a)
+                return tuple(ca[j] + (cb[j] - ca[j]) * k for j in range(3))
+        return stops[-1][1]
+    return image(name, w, 4, f)
+
+
+def hexrgb(h):
+    h = h.lstrip('#')
+    return tuple(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+
+
+# ================================================================= CHIP (Launch Control 2.0)
+def build_chip():
+    """chip nero a strati con profili luminosi rosa-viola-azzurro, tacca a mezzaluna e piedini;
+    sul coperchio una zona 'ChipLogo' dove il sito applica il logo dell'Agenzia"""
+    wipe()
+    gimg = grad_img('chipglow', [(0, hexrgb('#ff3fd8')), (.35, hexrgb('#a24bff')), (.65, hexrgb('#3b6bff')), (1, hexrgb('#22e3ff'))])
+    black = mat('ChipNero', '#121318', .2, .42, coat=.3)
+    top = mat('ChipTop', '#1b1d24', .25, .3, coat=.8, coat_r=.08)
+    glow = mat('ChipGlow', '#ffffff', 0, .3, emit='#ffffff', es=2.5, img=gimg)
+    m = glow.node_tree.nodes
+    tex = next(n for n in m if n.type == 'TEX_IMAGE')
+    b = next(n for n in m if n.type == 'BSDF_PRINCIPLED')
+    glow.node_tree.links.new(tex.outputs['Color'], b.inputs['Emission Color'])
+    pin = mat('ChipPin', '#c9ced8', 1, .22)
+    chrome = mat('Cromo', '#f2f4f8', 1, .08)
+    logo = mat('ChipLogo', '#ffffff', 0, .35)
+
+    def guv(sx):
+        return lambda co: (co.x / sx + .5, .5)
+    body = [box('base', 2.6, 2.0, .3, black, TR(0, 0, .15), bev=.03),
+            box('mid', 2.5, 1.92, .12, black, TR(0, 0, .42), bev=.02),
+            box('top', 2.4, 1.85, .22, top, TR(0, 0, .6), bev=.07, segs=4)]
+    join(body, 'Chip')
+    join([box('g1', 2.66, 2.06, .05, glow, TR(0, 0, .325), bev=.012, segs=2, uvfn=guv(2.66)),
+          box('g2', 2.55, 1.97, .04, glow, TR(0, 0, .5), bev=.01, segs=2, uvfn=guv(2.55))], 'ChipGlowStrips')
+    # tacca a mezzaluna sul lato destro, con arco luminoso e arco cromato
+    arc = []
+    for nm, R, r, mt, n in (('arcGlow', .5, .028, glow, 0), ('arcChrome', .43, .022, chrome, 1)):
+        rings = []
+        for i in range(41):
+            a = math.pi / 2 + math.pi * i / 40
+            u = Vector((math.cos(a), math.sin(a), 0))
+            rings.append((Vector((1.2, 0, .715)) + u * R, u, Vector((0, 0, 1)), r, r))
+        arc.append(tube(nm, rings, mt, seg=12, uv=(lambda i, k: (i / 40, .5)) if n == 0 else None))
+    fan = [(1.2, 0, .717)] + [(1.2 + .47 * math.cos(math.pi / 2 + math.pi * i / 40), .47 * math.sin(math.pi / 2 + math.pi * i / 40), .717) for i in range(41)]
+    arc.append(mk('notch', fan, [(0, i, i + 1) for i in range(1, 41)], black, sharp=0))
+    join(arc, 'ChipArc')
+    # piedini piegati, 4 per lato
+    legs = []
+    for sy in (-1, 1):
+        for x in (-.9, -.3, .3, .9):
+            path = [(0, .92, .16), (0, 1.12, .16), (0, 1.2, .1), (0, 1.24, -.28), (0, 1.3, -.36), (0, 1.42, -.38)]
+            rings = []
+            for i, p in enumerate(path):
+                c = Vector((x, p[1] * sy, p[2]))
+                nx = path[min(i + 1, len(path) - 1)]
+                pv = path[max(i - 1, 0)]
+                T = Vector((0, (nx[1] - pv[1]) * sy, nx[2] - pv[2])).normalized()
+                u = Vector((1, 0, 0))
+                rings.append((c, u, T.cross(u).normalized(), .085, .022))
+            legs.append(tube('leg', rings, pin, seg=8, sharp=40))
+    join(legs, 'ChipPins')
+    s = .62
+    v =[(-.35 - s, -s, .745), (-.35 + s, -s, .745), (-.35 + s, s, .745), (-.35 - s, s, .745)]
+    mk('ChipLogo', v, [(0, 1, 2, 3)], logo, uvs=[(0, 0), (1, 0), (1, 1), (0, 1)], sharp=0)
+    export('chip.glb')
+    if PREV:
+        preview('chip', (2.4, -5.0, 3.8), (0, 0, .2), 40)
+
+
+# ================================================================= GARAGE
+def noise_img(name, S, octs, base, contrast, joint=True, tint=(1, 1, 1.04)):
+    import random
+    grids = []
+    for g, a in octs:
+        random.seed(g * 7 + 1)
+        grids.append(([[random.random() for _ in range(g)] for _ in range(g)], g, a))
+
+    def f(x, y):
+        v = 0.
+        for grid, g, a in grids:
+            fx, fy = x / S * g, y / S * g
+            ix, iy = int(fx), int(fy)
+            tx, ty = fx - ix, fy - iy
+            tx, ty = tx * tx * (3 - 2 * tx), ty * ty * (3 - 2 * ty)
+            x0, x1, y0, y1 = ix % g, (ix + 1) % g, iy % g, (iy + 1) % g
+            top = grid[y0][x0] * (1 - tx) + grid[y0][x1] * tx
+            bot = grid[y1][x0] * (1 - tx) + grid[y1][x1] * tx
+            v += (top * (1 - ty) + bot * ty) * a
+        c = base + contrast * (v - .5)
+        if joint and (x < 3 or y < 3):
+            c *= .45
+        return (c * tint[0], c * tint[1], c * tint[2])
+    return image(name, S, S, f)
+
+
+def corrugated(name, L, H, mats, xf, period=.22, amp=.03):
+    n = int(L / period * 4)
+    verts, faces = [], []
+    for i in range(n + 1):
+        u = L * i / n
+        w = amp * math.sin(TAU * u / period)
+        for j in range(2):
+            verts.append((u - L / 2, w, H * j))
+    for i in range(n):
+        a = i * 2
+        faces.append((a, a + 2, a + 3, a + 1))
+    return mk(name, verts, faces, mats, sharp=0, xf=xf)
+
+
+def plane(name, x0, x1, y0, y1, z, mats, down=False, uvs=None):
+    v = [(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)]
+    f = [(0, 3, 2, 1)] if down else [(0, 1, 2, 3)]
+    return mk(name, v, f, mats, uvs=uvs, sharp=0)
+
+
+def build_garage():
+    """officina in penombra (unitÃ  = metri, pavimento a z=0): pavimento in cemento lucido,
+    pareti in lamiera grecata, pilastri, travi e plafoniere, strisce al neon blu,
+    serranda, banco da lavoro, cassettiere, gomme, fusti, ponte sollevatore e insegna col logo"""
+    wipe()
+    conc = noise_img('cemento', 512, [(4, .55), (16, .25), (64, .14), (256, .08)], .2, .22)
+    haz = image('hazard', 128, 32, lambda x, y: (.85, .65, .05) if ((x + y) // 16) % 2 else (.04, .04, .05))
+    floor = mat('G_Pavimento', '#ffffff', 0, .38, coat=.4, coat_r=.18, img=conc)
+    wallm = mat('G_Lamiera', '#3b3f47', .55, .5)
+    darkm = mat('G_Scuro', '#16181d', .3, .7)
+    block = mat('G_Blocchi', '#4a4b4f', 0, .85)
+    col = mat('G_Pilastro', '#5a5b5f', 0, .8)
+    hazm = mat('G_Hazard', '#ffffff', 0, .6, img=haz)
+    steel = mat('G_Acciaio', '#2c2f36', .8, .45)
+    white = mat('G_LuceBianca', '#ffffff', 0, .3, emit='#dfe8ff', es=7)
+    neon = mat('G_NeonBlu', '#1f6bff', 0, .3, emit='#2f6bff', es=10)
+    paint = mat('G_VerniceNera', '#0d0e12', .4, .28, coat=.8)
+    bluep = mat('G_VerniceBlu', '#123aa8', .4, .35, coat=.5)
+    chrome = mat('G_Cromo', '#d8dde6', 1, .15)
+    rubber = mat('G_Gomma', '#101012', 0, .8)
+    wood = mat('G_Banco', '#2a2522', 0, .7)
+    peg = mat('G_Pannello', '#202329', .2, .6)
+    lines = mat('G_Strisce', '#c9ced9', 0, .6)
+    logo = mat('G_Logo', '#ffffff', 0, .4)
+
+    X, Y0, Y1, H = 10, -8, 32, 5
+    plane('Floor', -X, X, Y0, Y1, 0, floor, uvs=[(-X / 3, Y0 / 3), (X / 3, Y0 / 3), (X / 3, Y1 / 3), (-X / 3, Y1 / 3)])
+    plane('Ceiling', -X, X, Y0, Y1, H, darkm, down=True)
+    parts = []
+    L = Y1 - Y0
+    parts.append(corrugated('wallL', L, H - .9, wallm, TR(-X, (Y0 + Y1) / 2, .9) @ RZ(90)))
+    parts.append(corrugated('wallR', L, H - .9, wallm, TR(X, (Y0 + Y1) / 2, .9) @ RZ(-90)))
+    parts.append(corrugated('wallB', 2 * X, H, wallm, TR(0, Y1, 0)))
+    parts.append(box('bandL', .3, L, .9, block, TR(-X + .15, (Y0 + Y1) / 2, .45), bev=0))
+    parts.append(box('bandR', .3, L, .9, block, TR(X - .15, (Y0 + Y1) / 2, .45), bev=0))
+    join(parts, 'Walls')
+    # pilastri con fascia di sicurezza
+    pil = []
+    for sx in (-1, 1):
+        for y in (2, 10, 18, 26):
+            pil.append(box('col', .5, .5, H, col, TR(sx * 8.9, y, H / 2), bev=.02))
+            pil.append(box('haz', .54, .54, .8, hazm, TR(sx * 8.9, y, .4), bev=.01, uvfn=lambda co: (co.x * 2 + co.y * 2, co.z * 1.25)))
+    join(pil, 'Pillars')
+    # travi, plafoniere, neon
+    ceil = []
+    for y in range(-6, 32, 4):
+        ceil.append(box('beam', 2 * X, .2, .35, steel, TR(0, y, H - .18), bev=0))
+    lights = []
+    for y in (4, 12, 20, 28):
+        for x in (-5, 0, 5):
+            ceil.append(box('fix', 2.5, .26, .08, steel, TR(x, y + 2, H - .42), bev=.01))
+            if x == 0 or y in (12, 28):
+                lights.append(box('lamp', 2.4, .18, .03, white, TR(x, y + 2, H - .47), bev=0))
+    join(ceil, 'Beams')
+    join(lights, 'Lamps')
+    join([box('neonL', .05, L, .05, neon, TR(-X + .32, (Y0 + Y1) / 2, 2.6), bev=0),
+          box('neonR', .05, L, .05, neon, TR(X - .32, (Y0 + Y1) / 2, 2.6), bev=0),
+          box('neonB', 2 * X - .8, .05, .05, neon, TR(0, Y1 - .3, 4.3), bev=0),
+          box('neonF', 7.6, .05, .05, neon, TR(0, 0, .02), bev=0)], 'Neon')
+    # serranda
+    sh = [box('shf%d' % i, 7.4, .1, .06, steel, TR(0, Y1 - .15, .3 + i * .28), bev=.01) for i in range(14)]
+    sh += [box('shL', .25, .25, 4.2, steel, TR(-3.8, Y1 - .15, 2.1), bev=.02), box('shR', .25, .25, 4.2, steel, TR(3.8, Y1 - .15, 2.1), bev=.02),
+           box('shT', 8, .4, .5, steel, TR(0, Y1 - .25, 4.35), bev=.02)]
+    join(sh, 'Shutter')
+    # banco da lavoro con pannello forato e attrezzi
+    wb = [box('top', 3.2, .8, .07, wood, TR(-6.2, Y1 - .55, .95), bev=.01),
+          box('cab', 3.1, .7, .85, paint, TR(-6.2, Y1 - .55, .45), bev=.02),
+          box('peg', 3.2, .05, 1.3, peg, TR(-6.2, Y1 - .1, 1.75), bev=0)]
+    for i in range(7):
+        wb.append(box('tool', .05, .05, .35 + (i % 3) * .1, chrome, TR(-7.5 + i * .42, Y1 - .16, 1.8), bev=0))
+    for i in range(3):
+        wb.append(box('drw', 3.0, .02, .015, chrome, TR(-6.2, Y1 - .91, .25 + i * .27), bev=0))
+    join(wb, 'Bench')
+    # cassettiere sulla parete destra
+
+    def chest(x, y, rz, nm):
+        p = [box('c', 2.0, .6, .95, paint, None, bev=.03), box('t', 2.0, .55, .5, paint, None, bev=.03)]
+        p[0].matrix_world = TR(x, y, .55) @ RZ(rz)
+        p[1].matrix_world = TR(x, y, 1.28) @ RZ(rz) @ TR(0, .02, 0)
+        for i in range(6):
+            z = .2 + i * .14 if i < 5 else 1.2
+            g = box('gap', 1.9, .02, .012, darkm, None, bev=0)
+            g.matrix_world = TR(x, y, z) @ RZ(rz) @ TR(0, -.305, 0)
+            h = box('h', 1.2, .025, .02, chrome, None, bev=0)
+            h.matrix_world = TR(x, y, z + .06) @ RZ(rz) @ TR(0, -.32, 0)
+            p += [g, h]
+        for sx in (-.85, .85):
+            w = lathe('wheel', [(0, 0), (.05, 0), (.05, .04), (0, .04)], rubber, seg=16)
+            w.matrix_world = TR(x, y, .05) @ RZ(rz) @ TR(sx, 0, 0) @ RX(90)
+            p.append(w)
+        join(p, nm)
+    chest(X - .45, 5, -90, 'Chest1')
+    chest(X - .45, 7.3, -90, 'Chest2')
+    # gomme impilate e fusti
+    tires = []
+    for k, (x, y) in enumerate(((-9.2, 14), (-9.2, 14.8), (-8.5, 14.4))):
+        for i in range(4 if k < 2 else 2):
+            tires.append(lathe('tire', [(.22, .02), (.26, 0), (.32, 0), (.345, .03), (.35, .12), (.345, .21), (.32, .24), (.26, .24), (.22, .22), (.22, .02)],
+                               rubber, seg=48, rip=(40, .012), xf=TR(x, y, i * .245)))
+    join(tires, 'Tires')
+    drums = []
+    for x, y in ((9.2, 20), (9.2, 20.7), (8.6, 20.35)):
+        drums.append(lathe('drum', [(0, 0), (.29, 0), (.3, .02), (.3, .3), (.315, .31), (.3, .32), (.3, .6), (.315, .61), (.3, .62), (.3, .88), (.29, .9), (0, .9)],
+                           bluep, seg=40, xf=TR(x, y, 0)))
+    join(drums, 'Drums')
+    # ponte sollevatore a due colonne
+    lift = []
+    for x in (-8.0, -4.6):
+        lift.append(box('post', .35, .45, 3.6, bluep, TR(x, 16, 1.8), bev=.02))
+        lift.append(box('foot', .7, .8, .05, steel, TR(x, 16, .025), bev=.01))
+        for sy in (-1, 1):
+            arm = box('arm', 1.2, .12, .1, steel, None, bev=.01)
+            arm.matrix_world = TR(x, 16, .35) @ RZ(sy * 35 + (0 if x < -6 else 180)) @ TR(.6, 0, 0)
+            lift.append(arm)
+    lift.append(box('beamTop', 3.8, .25, .25, bluep, TR(-6.3, 16, 3.65), bev=.02))
+    join(lift, 'Lift')
+    # strisce a terra della piazzola
+    join([box('l1', .1, 9, .006, lines, TR(-3.4, 3, .003), bev=0), box('l2', .1, 9, .006, lines, TR(3.4, 3, .003), bev=0),
+          box('l3', 6.9, .1, .006, lines, TR(0, 7.5, .003), bev=0)], 'FloorLines')
+    # insegna con il logo dell'Agenzia sulla parete di fondo
+    s = 1.5
+    mk('Logo', [(6.4 - s, Y1 - .2, 2.4 - s), (6.4 + s, Y1 - .2, 2.4 - s), (6.4 + s, Y1 - .2, 2.4 + s), (6.4 - s, Y1 - .2, 2.4 + s)], [(0, 1, 2, 3)], logo,
+       uvs=[(0, 0), (1, 0), (1, 1), (0, 1)], sharp=0)
+    export('garage.glb')
+    if PREV:
+        preview('garage', (0, -7.5, 2.6), (0, 14, 1.4), 24)
+
+
 def preview(name, cam, tgt, lens):
     sc = bpy.context.scene
     try:
@@ -639,7 +891,8 @@ def preview(name, cam, tgt, lens):
     print('ANTEPRIMA', sc.render.filepath)
 
 
-build_turbo()
-build_nos()
-build_wheel()
+ONLY = [a.split('=', 1)[1] for a in ARGS if a.startswith('--only=')]
+for nm, fn in (('turbo', build_turbo), ('nos', build_nos), ('chip', build_chip), ('garage', build_garage)):
+    if not ONLY or nm in ONLY[0].split(','):
+        fn()
 print('FATTO')
