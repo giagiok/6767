@@ -382,6 +382,19 @@ $('#cfgOk').onclick = () => {
   });
 };
 
+/* ---------- termini di servizio / privacy ---------- */
+const legal = $('#legal');
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-legal]'); if (!b) return;
+  const tos = b.dataset.legal === 'tos';
+  $('#legalT').textContent = tos ? 'Termini di servizio' : 'Privacy';
+  $('#legalBody').replaceChildren($(tos ? '#tpl-tos' : '#tpl-privacy').content.cloneNode(true));
+  showDlg(legal); $('.legal-b').scrollTop = 0;
+});
+$('#legalX').onclick = () => hideDlg(legal);
+legal.addEventListener('cancel', e => { e.preventDefault(); hideDlg(legal); });
+legal.addEventListener('click', e => { if (e.target === legal) hideDlg(legal); });
+
 /* ---------- candidatura crew ---------- */
 let role = 'Pilota';
 function placeRole(animate) {

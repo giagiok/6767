@@ -142,8 +142,14 @@
 </main>
 
 <footer class="foot mono">
-  <p>L'Agenzia · Il futuro è tuo. Progettato per Lemon City RP V12.<br><span class="credit">© 2026 Agenzia-shop lc — Developed by Piccione &amp; Giagio</span></p>
-  <a href="https://discord.gg/tqvYCmZY6s" target="_blank" rel="noopener">Discord</a>
+  <p>L'Agenzia · Il futuro è tuo. Progettato per Lemon City RP V12.<br><span class="credit">© 2026 Agenzia LC V12 — Developed by Giagiok &amp; Mkz</span></p>
+  <nav class="foot-links" aria-label="Informazioni legali e contatti">
+    <button type="button" data-legal="tos">Termini di servizio</button>
+    <button type="button" data-legal="privacy">Privacy</button>
+    <a class="dc" href="https://discord.gg/tqvYCmZY6s" target="_blank" rel="noopener" aria-label="Discord de L'Agenzia" title="Discord">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></svg>
+    </a>
+  </nav>
 </footer>
 
 <div class="flash" id="flash" aria-hidden="true"></div>
@@ -227,6 +233,51 @@
       <a class="btn primary" href="https://discord.gg/tqvYCmZY6s" target="_blank" rel="noopener"><span>Apri il Discord</span></a>
     </div>
     <button type="button" class="x" id="thxOk" aria-label="Chiudi">×</button>
+  </div>
+</dialog>
+
+<!-- TERMINI DI SERVIZIO / PRIVACY -->
+<dialog id="legal" class="hud-dlg" aria-labelledby="legalT">
+  <div class="thx-in legal-in">
+    <i class="dlg-scan" aria-hidden="true"></i>
+    <p class="kicker mono" data-in>// Informazioni legali</p>
+    <h2 id="legalT" class="big chrome" data-in>Termini di servizio</h2>
+    <div class="legal-b" data-in>
+      <template id="tpl-tos">
+        <p class="upd">Ultimo aggiornamento: 13 dicembre 2026</p>
+        <h3>1. Cos'è questo sito</h3>
+        <p>Questo sito è un progetto amatoriale e non commerciale creato per <b>Lemon City RP V12</b>, un server di gioco di ruolo (roleplay) del videogioco <b>Grand Theft Auto V</b>. "L'Agenzia" è un'organizzazione <b>di fantasia</b> che esiste solo all'interno del gioco.</p>
+        <h3>2. Nessun acquisto reale</h3>
+        <p>Prodotti, prezzi, "soldi rintracciabili" e "soldi non rintracciabili" sono elementi di gioco espressi nella <b>valuta virtuale del server</b>. Sul sito non si vende nulla, non si effettuano pagamenti con denaro reale e la valuta di gioco non ha alcun valore economico reale né può essere convertita in denaro. Il sito non raccoglie dati di pagamento.</p>
+        <h3>3. Ordini e candidature</h3>
+        <p>Il pulsante "Copia ordine" e "Copia candidatura" si limitano a copiare un testo negli appunti del tuo dispositivo, che puoi incollare in un ticket sul nostro server Discord. Gli ordini sono gestiti nel gioco dallo staff de L'Agenzia, nel rispetto del regolamento del server Lemon City RP, che prevale sempre su queste pagine. L'Agenzia può rifiutare o annullare un ordine nel gioco.</p>
+        <h3>4. Marchi e contenuti</h3>
+        <p>Il sito non è affiliato, approvato o sponsorizzato da Rockstar Games, Take-Two Interactive, Discord o dai produttori di veicoli e componenti citati o raffigurati. Tutti i marchi appartengono ai rispettivi proprietari e sono usati solo a scopo descrittivo all'interno del gioco. Grafica, modelli 3D, logo e testi de L'Agenzia non possono essere copiati o riutilizzati senza autorizzazione.</p>
+        <h3>5. Uso del sito</h3>
+        <p>Il sito è offerto "così com'è", gratuitamente e senza garanzie di disponibilità continua. Nei limiti consentiti dalla legge, i gestori non rispondono di danni derivanti dall'uso del sito. È vietato usare il sito per attività illecite o per disturbare il servizio. Per usare Discord devi rispettare l'età minima e i termini di Discord.</p>
+        <h3>6. Modifiche e legge applicabile</h3>
+        <p>Questi termini possono essere aggiornati: la data in alto indica la versione in vigore. Si applica la legge italiana, fatti salvi i diritti inderogabili dei consumatori.</p>
+        <h3>7. Contatti</h3>
+        <p>Per qualsiasi domanda apri un ticket sul <a href="https://discord.gg/tqvYCmZY6s" target="_blank" rel="noopener">Discord de L'Agenzia</a>.</p>
+      </template>
+      <template id="tpl-privacy">
+        <p class="upd">Ultimo aggiornamento: 13 dicembre 2026 · ai sensi del Regolamento (UE) 2016/679 (GDPR) e del D.Lgs. 196/2003</p>
+        <h3>1. Titolare</h3>
+        <p>I gestori de L'Agenzia (Giagiok &amp; Mkz), sito amatoriale creato per il server di gioco Lemon City RP V12. Contatto: ticket sul <a href="https://discord.gg/tqvYCmZY6s" target="_blank" rel="noopener">Discord de L'Agenzia</a>.</p>
+        <h3>2. Quali dati trattiamo</h3>
+        <p>Il sito <b>non ha account, non usa cookie e non usa strumenti di statistica o pubblicità</b>. I dati che scrivi nei moduli (nome Discord, nome in game, disponibilità, motivazione, configurazioni) restano <b>solo nel tuo browser</b>: non vengono inviati a nessun server e vengono cancellati chiudendo la pagina. Premendo "Copia" vengono copiati negli appunti del tuo dispositivo.</p>
+        <h3>3. Quando li incolli su Discord</h3>
+        <p>Se incolli ordine o candidatura in un ticket, lo staff li usa solo per gestire la tua richiesta nel gioco (base giuridica: richiesta dell'interessato, art. 6.1.b GDPR) e li conserva per il tempo necessario a chiudere il ticket. Su Discord si applica anche l'informativa privacy di Discord.</p>
+        <h3>4. Servizi tecnici di terze parti</h3>
+        <p>Per funzionare il sito carica file da: <b>GitHub Pages</b> (hosting), <b>Google Fonts</b> (caratteri) e <b>jsDelivr</b> (librerie grafiche). Come per qualsiasi sito, questi fornitori ricevono il tuo indirizzo IP e dati tecnici del browser per consegnare i file e per sicurezza; alcuni possono trattarli anche fuori dall'UE con le garanzie previste dal GDPR (ad esempio il Data Privacy Framework UE-USA o clausole contrattuali standard). Non condividiamo dati con altri.</p>
+        <h3>5. I tuoi diritti</h3>
+        <p>Puoi chiedere accesso, rettifica, cancellazione, limitazione, opposizione e portabilità dei dati che ci hai inviato su Discord, scrivendoci in un ticket. Hai anche diritto di reclamo al Garante per la protezione dei dati personali (<a href="https://www.garanteprivacy.it" target="_blank" rel="noopener">garanteprivacy.it</a>).</p>
+        <h3>6. Minori</h3>
+        <p>Il sito è pensato per i giocatori del server; per usare Discord devi avere l'età minima prevista da Discord e, in Italia, almeno 14 anni per prestare il consenso ai servizi online.</p>
+      </template>
+      <div id="legalBody"></div>
+    </div>
+    <button type="button" class="x" id="legalX" aria-label="Chiudi">×</button>
   </div>
 </dialog>
 </body>

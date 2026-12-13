@@ -209,8 +209,8 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   renderer.toneMappingExposure = .92;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x000000);
-  scene.fog = new THREE.Fog(0x04060b, 20, 100);
+  scene.background = new THREE.Color(0x0b0c10);      // nero morbido: lascia spazio a toni ancora piu' scuri
+  scene.fog = new THREE.Fog(0x0b0c10, 26, 120);
 
   const camera = new THREE.PerspectiveCamera(38, 1, .1, 200);
   camera.position.set(0, 0, 9);
@@ -238,51 +238,64 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   const load = (n, i) => loader.loadAsync(`models/${n}.glb`, e => { if (e.total) { prog[i] = e.loaded / e.total; onProgress(prog.reduce((a, b) => a + b) / files.length * .9); } });
   const [gN, gT, gC, gL] = await Promise.all(files.map(load));
 
-  /* ---------- sfondo scuro e dinamico (sobrio) ----------
-     nebulosa blu tenuissima che respira lentamente + pavimento con griglia prospettica che scorre con la pagina */
-  const bgU = { uTime: { value: 0 }, uAcc: { value: new THREE.Color('#1f6bff') }, uScroll: { value: 0 }, uMouse: { value: new THREE.Vector2() } };
-  const bg = new THREE.Mesh(new THREE.PlaneGeometry(240, 140), new THREE.ShaderMaterial({
-    uniforms: bgU, depthWrite: false, fog: false,
-    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: `
-      uniform float uTime; uniform vec3 uAcc; uniform float uScroll; uniform vec2 uMouse; varying vec2 vUv;
-      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
-        return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
-      float fbm(vec2 p) { float v = 0., a = .5; for (int i = 0; i < 5; i++) { v += a * noise(p); p = p * 2.02 + 3.7; a *= .5; } return v; }
-      void main() {
-        vec2 p = (vUv - .5) * vec2(2.4, 1.4) + uMouse * .03;
-        float t = uTime * .025;
-        vec2 q = vec2(fbm(p * 1.3 + t), fbm(p * 1.3 - t + 4.1));
-        float n = fbm(p * 1.6 + q * 1.6 + vec2(t * 1.5, -uScroll * .6));
-        float glow = smoothstep(.5, .95, n) * (1. - smoothstep(.0, 1.25, length(p - vec2(.35, .05)))) * .75;
-        float horizon = exp(-pow((vUv.y - .36) * 7., 2.)) * .35;
-        vec3 col = vec3(.004, .006, .012) + uAcc * (glow * .16 + horizon * .07);
-        col += uAcc * .02 * (1. - smoothstep(0., .9, length(p)));
-        gl_FragColor = vec4(col, 1.);
-      }`,
-  }));
-  bg.position.set(0, 4, -75); bg.renderOrder = -10; scene.add(bg);
-  const flU = { uTime: { value: 0 }, uAcc: { value: new THREE.Color('#1f6bff') }, uScroll: { value: 0 }, uSpot: { value: new THREE.Vector2(3, 0) } };
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(240, 160), new THREE.ShaderMaterial({
-    uniforms: flU, transparent: true, depthWrite: false, fog: false,
-    vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-    fragmentShader: `
-      uniform float uTime; uniform vec3 uAcc; uniform float uScroll; uniform vec2 uSpot; varying vec3 vW;
-      float line(float x, float w) { float d = abs(fract(x) - .5); float f = fwidth(x); return 1. - smoothstep(w - f, w + f, .5 - d); }
-      void main() {
-        vec2 g = vec2(vW.x, vW.z + uScroll * 40.) / 3.;
-        float grid = max(line(g.x, .012), line(g.y, .012));
-        float dist = length(vW.xz - vec2(0., 6.));
-        float fade = smoothstep(95., 10., dist) * smoothstep(-2., 6., 12. - vW.z * .0);
-        float pool = exp(-dot(vW.xz - uSpot, vW.xz - uSpot) * .012);
-        float pulse = .75 + .25 * sin(uTime * .6 - dist * .08);
-        vec3 col = uAcc * (grid * .22 * pulse * fade + pool * .05);
-        float a = clamp(grid * .45 * fade + pool * .35 + .55 * fade, 0., 1.);
-        gl_FragColor = vec4(col + vec3(.002, .003, .006), a);
-      }`,
-  }));
-  floor.rotation.x = -Math.PI / 2; floor.position.set(0, FLOOR, -50); floor.renderOrder = -9; scene.add(floor);
+  /* ---------- sfondo: nero morbido con fumo stratificato in profondita' ----------
+     4 strati di fumo a distanze diverse (parallasse con mouse e scroll); il rumore e' generato
+     una sola volta in una texture e la GPU la deforma: leggero anche sui computer meno potenti */
+  const noiseTex = (() => {
+    const N = 256, data = new Uint8Array(N * N * 4);
+    const octs = [[4, .5], [8, .25], [16, .15], [32, .1]].map(([g, a]) => {
+      const grid = new Float32Array(g * g).map(() => Math.random());
+      return { g, a, grid };
+    });
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      let v = 0;
+      for (const { g, a, grid } of octs) {
+        const fx = x / N * g, fy = y / N * g, ix = Math.floor(fx), iy = Math.floor(fy);
+        let tx = fx - ix, ty = fy - iy; tx = tx * tx * (3 - 2 * tx); ty = ty * ty * (3 - 2 * ty);
+        const i0 = ix % g, i1 = (ix + 1) % g, j0 = iy % g, j1 = (iy + 1) % g;
+        const top = grid[j0 * g + i0] * (1 - tx) + grid[j0 * g + i1] * tx, bot = grid[j1 * g + i0] * (1 - tx) + grid[j1 * g + i1] * tx;
+        v += (top * (1 - ty) + bot * ty) * a;
+      }
+      const i = (y * N + x) * 4; data[i] = data[i + 1] = data[i + 2] = Math.round(v * 255); data[i + 3] = 255;
+    }
+    const t = new THREE.DataTexture(data, N, N);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
+    return t;
+  })();
+  const bgU = { uTime: { value: 0 }, uAcc: { value: new THREE.Color('#1f6bff') }, uScroll: { value: 0 }, uMouse: { value: new THREE.Vector2() }, uN: { value: noiseTex } };
+  const SMOKE_FS = `
+    uniform float uTime; uniform float uScroll; uniform vec3 uAcc; uniform sampler2D uN;
+    uniform float uSeed; uniform float uSpeed; uniform float uScale; uniform float uOp; uniform float uLow; uniform float uLum;
+    varying vec2 vUv;
+    float n(vec2 p) { return texture2D(uN, p).r; }
+    float fbm(vec2 p) { return n(p) * .55 + n(p * 2.07 + .31) * .3 + n(p * 4.13 + .71) * .15; }
+    void main() {
+      vec2 p = vUv * vec2(uScale * 1.7, uScale) + uSeed;
+      float t = uTime * .006 * uSpeed;
+      vec2 q = vec2(fbm(p * .55 + vec2(t, 0.)), fbm(p * .55 + vec2(.37, .11) - vec2(0., t * .8)));
+      float d = fbm(p * .65 + (q - .5) * .55 + vec2(t * .4, -uScroll * .25 * uSpeed));
+      d = smoothstep(.38, .82, d);
+      float edge = smoothstep(0., .2, vUv.x) * smoothstep(1., .8, vUv.x) * smoothstep(0., .22, vUv.y) * smoothstep(1., .72, vUv.y);
+      float vert = mix(1., smoothstep(.95, .1, vUv.y), uLow);
+      float a = d * edge * vert * uOp;
+      vec3 col = mix(vec3(.12, .13, .15), vec3(.26, .28, .31), d) * uLum + uAcc * .035 * d;
+      gl_FragColor = vec4(col, a);
+    }`;
+  const smoke = [];
+  for (const [z, y, w, h, scale, speed, op, low, lum, seed] of [
+    [-110, 6, 380, 210, 1.1, .5, .75, .2, 1.0, .1],     // fondale lontano
+    [-70, 2, 260, 150, 1.4, .8, .6, .45, .95, .43],     // strato medio
+    [-40, -3, 170, 90, 1.8, 1.1, .5, .8, .9, .77],      // fumo basso, verso il suolo
+    [-20, -5, 110, 50, 2.3, 1.5, .28, .9, .85, .19],    // veli in primo piano
+  ]) {
+    const m = new THREE.ShaderMaterial({
+      uniforms: { ...bgU, uSeed: { value: seed }, uSpeed: { value: speed }, uScale: { value: scale }, uOp: { value: op }, uLow: { value: low }, uLum: { value: lum } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: SMOKE_FS, transparent: true, depthWrite: false, fog: false,
+    });
+    const s = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
+    s.position.set(0, y, z); s.renderOrder = -10 + smoke.length; scene.add(s); smoke.push(s);
+  }
   const mats = {};
   const prep = (root) => root.traverse(o => {
     if (!o.isMesh) return;
@@ -368,11 +381,13 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   const OFF = [
     // ordine di smontaggio reale: ogni pezzo parte solo quando la sua strada e' libera;
     // i pezzi attorno all'albero restano coassiali (niente compenetrazioni)
-    ['CompNut', B(0, 0, 4.9), 0], ['IntakeCover', B(0, 1.9, 2.3), -.15], ['CompWheel', B(0, 0, 3.9), 0],
-    ['CompVolute', B(0, 0, 1.4), 0], ['CompBolts', B(0, 0, 1.46), 0], ['OilLines', B(0, 1.9, .35), .15], ['Actuator', B(-1.9, 1.6, -.2), -.2],
-    ['Backplate', B(0, 0, .75), 0], ['Seal', B(0, 0, .32), 0],
-    ['Downpipe', B(1.15, -.2, -3.4), .12], ['VBand', B(0, 0, -2.6), 0], ['TurbineHousing', B(0, 0, -1.8), 0], ['HeatShield', B(0, 0, -.75), 0],
-    ['TurbineShaft', B(0, 0, -4.7), 0], ['CHRA', B(0, 0, 0), 0],
+    // solo in orizzontale: lungo l'asse o di lato, niente spostamenti verso l'alto e niente inclinazioni.
+    // il coperchio parte prima della girante e va piu' lontano: le resta sempre davanti
+    ['CompNut', B(0, 0, 5.6), 0], ['IntakeCover', B(0, 0, 4.5), 0], ['CompWheel', B(0, 0, 3.3), 0],
+    ['CompVolute', B(0, 0, 2.0), 0], ['CompBolts', B(0, 0, 2.06), 0], ['OilLines', B(1.9, 0, 0), 0], ['Actuator', B(-2.1, 0, 0), 0],
+    ['Backplate', B(0, 0, 1.0), 0], ['Seal', B(0, 0, .42), 0],
+    ['Downpipe', B(1.2, 0, -3.5), 0], ['VBand', B(0, 0, -2.7), 0], ['TurbineHousing', B(0, 0, -1.85), 0], ['HeatShield', B(0, 0, -.8), 0],
+    ['TurbineShaft', B(0, 0, -4.8), 0], ['CHRA', B(0, 0, 0), 0],
   ];
   const tParts = OFF.map(([n, off, rot], d) => ({ o: byName(gT, n), off, rot, d })).filter(p => p.o);
   const compWheel = byName(gT, 'CompWheel'), compNut = byName(gT, 'CompNut'), turbWheel = byName(gT, 'TurbineShaft');
@@ -548,15 +563,14 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
       o.visible = !(t.hid && c.s < .06) && hideK > .02;
     }
     // officina: la camera la percorre man mano che si scorre la pagina; la luce segue il prodotto
-    bgU.uTime.value = flU.uTime.value = time; bgU.uScroll.value += ((S.page || 0) - bgU.uScroll.value) * (1 - Math.exp(-dt * 4)); flU.uScroll.value = bgU.uScroll.value;
+    bgU.uTime.value = time; bgU.uScroll.value += ((S.page || 0) - bgU.uScroll.value) * (1 - Math.exp(-dt * 4));
     bgU.uMouse.value.set(S.mx, S.my);
     grade.uniforms.uTime.value = time;
     glitch *= Math.exp(-dt * 3.2);
     grade.uniforms.uGlitch.value = glitch > .02 ? glitch * (.55 + .45 * Math.random()) : 0;
     const spx = qs < -.5 ? an.logo['-1'].x : an.sx;
     spot.position.x += (spx - spot.position.x) * k; spot.target.position.x = spot.position.x;
-    bgU.uAcc.value.copy(accent); flU.uAcc.value.copy(accent);
-    flU.uSpot.value.set(spot.position.x, -2);
+    bgU.uAcc.value.copy(accent);
 
     const mx = S.mx, my = S.my, idle = reduced ? 0 : Math.sin(time * .5) * .12;
 
@@ -587,9 +601,9 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     if (turbWheel) turbWheel.rotation.y -= spin;
     const ct = cur.turbo;
     if (ex > 0) { turbo.scale.multiplyScalar(1 - ex * .36); turbo.position.x += ex * 1.0; }
-    turbo.rotation.y = ct.ry + mx * .35 - ex * .9 + idle;
-    turbo.rotation.x = ct.rx - my * .2 + ex * .3;
-    turbo.rotation.z = ex * .2;
+    turbo.rotation.y = ct.ry + mx * .35 - ex * .65 + idle * (1 - ex);     // smontato: asse di traverso, pezzi in fila orizzontale
+    turbo.rotation.x = (ct.rx - my * .2) * (1 - ex);
+    turbo.rotation.z = 0;
 
     const cb = cur.bottle;
     // oscilla mostrando sempre l'etichetta sul fronte
