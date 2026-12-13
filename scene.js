@@ -281,12 +281,26 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
       vec3 col = mix(vec3(.12, .13, .15), vec3(.26, .28, .31), d) * uLum + uAcc * .035 * d;
       gl_FragColor = vec4(col, a);
     }`;
+  // luce lontana dietro al fumo: una sorgente fredda e tenue appena sotto il centro, da' profondita' alla scena
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(520, 300), new THREE.ShaderMaterial({
+    uniforms: bgU, depthWrite: false, fog: false,
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: `uniform vec3 uAcc; uniform vec2 uMouse; varying vec2 vUv;
+      void main() {
+        vec2 p = (vUv - vec2(.55, .44)) * vec2(1.9, 1.) + uMouse * .01;
+        // valori lineari (lo shader non converte da sRGB): base = #0b0c10, alone appena percettibile
+        float l = exp(-dot(p, p) * 9.) * .0075 + exp(-dot(p, p) * 2.2) * .0035;
+        vec3 col = vec3(.0033, .0037, .0052) + vec3(.62, .68, .8) * l + uAcc * l * .15;
+        gl_FragColor = vec4(col, 1.);
+      }`,
+  }));
+  back.position.set(0, 2, -150); back.renderOrder = -11; scene.add(back);
   const smoke = [];
   for (const [z, y, w, h, scale, speed, op, low, lum, seed] of [
-    [-110, 6, 380, 210, 1.1, .5, .34, .2, 1.0, .1],     // fondale lontano
-    [-70, 2, 260, 150, 1.4, .8, .24, .45, .95, .43],     // strato medio
-    [-40, -3, 170, 90, 1.8, 1.1, .18, .8, .9, .77],      // fumo basso, verso il suolo
-    [-20, -5, 110, 50, 2.3, 1.5, .08, .9, .85, .19],    // veli in primo piano
+    [-110, 6, 380, 210, 1.1, .5, .34, .2, 1.35, .1],    // fondale lontano (piu' chiaro: prospettiva aerea)
+    [-70, 2, 260, 150, 1.4, .8, .24, .45, 1.05, .43],    // strato medio
+    [-40, -3, 170, 90, 1.8, 1.1, .18, .8, .8, .77],      // fumo basso, verso il suolo
+    [-20, -5, 110, 50, 2.3, 1.5, .08, .9, .62, .19],    // veli in primo piano (piu' scuri)
   ]) {
     const m = new THREE.ShaderMaterial({
       uniforms: { ...bgU, uSeed: { value: seed }, uSpeed: { value: speed }, uScale: { value: scale }, uOp: { value: op }, uLow: { value: low }, uLum: { value: lum } },
@@ -366,15 +380,18 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   const glowTex = (() => {
     const c = document.createElement('canvas'); c.width = 256; c.height = 4;
     const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 256, 0);
-    [[0, '#0f2cff'], [.3, '#1f5bff'], [.55, '#4aa6ff'], [.8, '#8fdcff'], [1, '#0f2cff']].forEach(([o, col]) => g.addColorStop(o, col));
+    // LED del chip: blu elettrico
+    [[0, '#0030ff'], [.3, '#0a46ff'], [.55, '#1d63ff'], [.8, '#3a7dff'], [1, '#0030ff']].forEach(([o, col]) => g.addColorStop(o, col));
     x.fillStyle = g; x.fillRect(0, 0, 256, 4);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.flipY = false;
     return t;
   })();
   if (chipGlow) {
     chipGlow.map = glowTex; chipGlow.emissiveMap = glowTex;
-    chipGlow.emissive.set(0xffffff); chipGlow.emissiveIntensity = 2; chipGlow.toneMapped = false; chipGlow.needsUpdate = true;
+    chipGlow.emissive.set(0xffffff); chipGlow.emissiveIntensity = 1; chipGlow.toneMapped = false; chipGlow.needsUpdate = true;
   }
+  // piedini: cromo meno specchiante, niente lampi bianchi sulle punte
+  if (mats.ChipPin) { mats.ChipPin.envMapIntensity = .45; mats.ChipPin.roughness = .38; }
 
   // pezzi del turbo per montaggio e vista esplosa (offset in coordinate glTF: x, z_blender, -y_blender)
   const B = (x, y, z) => new THREE.Vector3(x, z, -y);
@@ -424,12 +441,13 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   }
 
   /* ---------- polvere sospesa ---------- */
-  const DN = small() ? 120 : 260;
+  // pulviscolo distribuito in profondita' (dal primo piano fino a 80 unita'): da' profondita' allo sfondo
+  const DN = small() ? 200 : 420;
   const dPos = new Float32Array(DN * 3), dV = new Float32Array(DN);
-  for (let i = 0; i < DN; i++) { dPos[i * 3] = rand(-16, 16); dPos[i * 3 + 1] = rand(-10, 10); dPos[i * 3 + 2] = rand(-16, 6); dV[i] = rand(.05, .22); }
+  for (let i = 0; i < DN; i++) { dPos[i * 3] = rand(-40, 40); dPos[i * 3 + 1] = rand(-16, 16); dPos[i * 3 + 2] = rand(-80, 6); dV[i] = rand(.04, .16); }
   const dGeo = new THREE.BufferGeometry();
   dGeo.setAttribute('position', new THREE.BufferAttribute(dPos, 3).setUsage(THREE.DynamicDrawUsage));
-  const dMat = new THREE.PointsMaterial({ size: .04, map: sprite, color: 0x9fbfff, transparent: true, opacity: .18, depthWrite: false, blending: THREE.AdditiveBlending });
+  const dMat = new THREE.PointsMaterial({ size: .07, map: sprite, color: 0xaab4c8, transparent: true, opacity: .3, depthWrite: false, blending: THREE.AdditiveBlending, fog: true });
   scene.add(new THREE.Points(dGeo, dMat));
 
   /* ---------- post-processing ---------- */
@@ -486,7 +504,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
 
   /* ---------- dove sta ogni oggetto in ogni tappa della storia ---------- */
   // fuori scena: si allontana nel buio rimpicciolendo
-  const H = (side = 1) => ({ x: side * 3, y: -.5, z: -22, s: .03, ry: side * 3.6, rx: .5, hid: true });
+  const H = (side = 1) => ({ x: side * 3, y: -.5, z: -22, s: 0, ry: side * 3.6, rx: .5, hid: true });
   function anchors() {
     const vh = 2 * Math.tan(THREE.MathUtils.degToRad(19)) * 9, vw = vh * camera.aspect;
     const wide = camera.aspect > 1.05;
@@ -543,7 +561,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     // con la Skyline in scena si spengono le luci dei prodotti (niente riflessi sui fanali)
     const off = 1 - clamp01(car.mix * 3);
     rim.intensity = 60 * off; under.intensity = 25 * off; spot.intensity = 160 * off;
-    dMat.color.copy(glowC);
+    dMat.color.set(0xaab4c8).lerp(glowC, .2);
     const wantEnv = S.mode > .5 ? 1 : 0;
     if (wantEnv !== envI) { envI = wantEnv; scene.environment = envs[envI]; }
 
@@ -560,7 +578,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
       for (const p of ['x', 'y', 'z', 's', 'ry', 'rx']) c[p] += (t[p] - c[p]) * k;
       o.position.set(c.x, c.y, c.z);
       o.scale.setScalar(Math.max(.001, c.s * o.userData.unit * hideK));
-      o.visible = !(t.hid && c.s < .06) && hideK > .02;
+      o.visible = !(t.hid && c.s < .14) && hideK > .02;     // fuori scena sparisce prima di diventare una miniatura
     }
     // officina: la camera la percorre man mano che si scorre la pagina; la luce segue il prodotto
     bgU.uTime.value = time; bgU.uScroll.value += ((S.page || 0) - bgU.uScroll.value) * (1 - Math.exp(-dt * 4));
@@ -621,7 +639,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
       ledT += dt;
       const cyc = (ledT % 3.6) / 3.6, burst = cyc > .82 ? Math.sin((cyc - .82) / .18 * Math.PI) : 0;
       glowTex.offset.x = (glowTex.offset.x + dt * (reduced ? .02 : .12 + burst * .8)) % 1;
-      chipGlow.emissiveIntensity = 1.6 + Math.sin(time * 2.2) * .25 + burst * 2.4;
+      chipGlow.emissiveIntensity = 1 + Math.sin(time * 2.2) * .12 + burst * .8;     // bagliore contenuto (niente effetto flash)
     }
     // manometro NOS
     if (bottle.visible) gauge.draw(1000 + Math.sin(time * 1.7) * 40 + (purges ? -120 : 0));
@@ -657,7 +675,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
       for (let i = 0; i < DN; i++) {
         dPos[i * 3 + 1] += dV[i] * dt;
         dPos[i * 3] += Math.sin(time * .4 + i) * dt * .08;
-        if (dPos[i * 3 + 1] > 10) { dPos[i * 3 + 1] = -10; dPos[i * 3 + 2] = rand(-16, 4); dPos[i * 3] = rand(-16, 16); }
+        if (dPos[i * 3 + 1] > 16) { dPos[i * 3 + 1] = -16; dPos[i * 3 + 2] = rand(-80, 4); dPos[i * 3] = rand(-40, 40); }
       }
       dGeo.attributes.position.needsUpdate = true;
     }

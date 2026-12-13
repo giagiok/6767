@@ -69,16 +69,16 @@ let cart = [], mode = 't', cm = 't';
 
 $('#stage').innerHTML = P.map((p, i) => `
 <article class="panel" id="p-${p.id}" data-i="${i}" aria-labelledby="h-${p.id}"${i ? ' inert' : ''}>
-  <p class="p-idx mono pp"><b>${pad2(i + 1)}</b><i></i>${pad2(P.length)} &nbsp;// SEZ.B/${pad2(i + 1)}</p>
-  <p class="badge pp">${p.badge}</p>
+  <div class="pp"><p class="p-idx mono"><b>${pad2(i + 1)}</b><i></i>${pad2(P.length)} &nbsp;// SEZ.B/${pad2(i + 1)}</p></div>
+  <div class="pp"><p class="badge">${p.badge}</p></div>
   <h3 class="chrome" id="h-${p.id}">${p.name}</h3>
-  <p class="desc pp">${p.desc}</p>
-  <ul class="feats pp">${p.f.map(x => `<li>${x}</li>`).join('')}</ul>
-  ${p.id === 'bd' ? '<p class="save pp" id="save"></p>' : ''}
-  <div class="buy pp">
+  <div class="pp"><p class="desc">${p.desc}</p></div>
+  <div class="pp"><ul class="feats">${p.f.map(x => `<li>${x}</li>`).join('')}</ul></div>
+  ${p.id === 'bd' ? '<div class="pp"><p class="save" id="save"></p></div>' : ''}
+  <div class="pp"><div class="buy">
     <p class="price"><b class="pv" data-p="${p.id}">${fmt(p.t)}</b><small class="pm">Soldi rintracciabili</small></p>
     <button class="btn primary add mag" type="button" data-id="${p.id}">${CFG_IDS.includes(p.id) ? 'Configura e aggiungi' : 'Aggiungi al carrello'}</button>
-  </div>
+  </div></div>
 </article>`).join('');
 $('#pnav').innerHTML = P.map((p, i) => `<button type="button" data-go="${i}"${i ? '' : ' aria-current="true"'}><b>${pad2(i + 1)}</b>${p.name}</button>`).join('');
 
@@ -630,27 +630,33 @@ function setupMotion() {
 
   /* ---------- NEGOZIO: palco fisso, i 4 prodotti scorrono col dito/rotellina ---------- */
   const panels = $$('.panel'), n = panels.length;
-  panels.forEach(p => { p._chars = splitChrome(p.querySelector('h3')); p._items = p.querySelectorAll('.pp'); });
+  panels.forEach(p => { p._chars = splitChrome(p.querySelector('h3')); p._items = p.querySelectorAll('.pp'); p._words = p.querySelectorAll('h3 .word'); p._out = p.querySelectorAll('.pp > *'); });
+  // entrata = lettere + contenitori .pp; uscita = parole + contenuto interno: elementi distinti, cosi' le due
+  // timeline (arrivo al negozio / cambio prodotto) non si contendono le stesse proprieta' tornando indietro
   // entrata del primo prodotto mentre arrivi al negozio
   G.set(panels[0], { autoAlpha: 1 });
-  G.timeline({ scrollTrigger: { trigger: '#shopZone', start: 'top 70%', end: 'top top', scrub: .6 } })
+  // il NOS compare PRIMA che il negozio si fermi (cosi' e' leggibile per tutta la sua "pausa", anche tornando indietro)
+  G.timeline({ scrollTrigger: { trigger: '#shopZone', start: 'top 85%', end: 'top 30%', scrub: .5 } })
     .from('.shop-head > *', { y: 30, opacity: 0, stagger: .1, duration: .4 }, 0)
-    .from(panels[0]._chars, { yPercent: 110, rotateX: -90, opacity: 0, filter: 'blur(8px)', stagger: .02, duration: .5, ease: 'power3.out' }, .2)
-    .from(panels[0]._items, { y: 40, opacity: 0, stagger: .05, duration: .4, ease: 'power3.out' }, .3)
-    .from('#tele, #pnav', { opacity: 0, y: 30, duration: .4 }, .5);
+    .fromTo(panels[0]._chars, { yPercent: 110, rotateX: -90, opacity: 0, filter: 'blur(8px)' }, { yPercent: 0, rotateX: 0, opacity: 1, filter: 'blur(0px)', stagger: .02, duration: .5, ease: 'power3.out' }, .15)
+    .fromTo(panels[0]._items, { y: 40, opacity: 0 }, { y: 0, opacity: 1, stagger: .05, duration: .4, ease: 'power3.out' }, .25)
+    .from('#tele, #pnav', { opacity: 0, y: 30, duration: .4 }, .45);
 
-  // una timeline lunga esattamente n-1: la posizione dello scroll è il prodotto
+  // una timeline lunga esattamente n-1: la posizione dello scroll e' il prodotto.
+  // stesse finestre per tutti i prodotti: entra in [i-.42, i-.2], resta fino a i+.22, esce in [i+.22, i+.42].
+  // entrata e uscita hanno stati di partenza ESPLICITI: avanti e indietro danno sempre lo stesso risultato
+  const SHOWN = { yPercent: 0, rotateX: 0, opacity: 1, filter: 'blur(0px)' }, ITEM_SHOWN = { y: 0, opacity: 1 };
   const tl = G.timeline({ defaults: { ease: 'power2.out' } });
   panels.forEach((p, i) => {
     if (i > 0) {
-      tl.set(p, { autoAlpha: 1 }, i - .45)
-        .fromTo(p._chars, { yPercent: 110, rotateX: -90, opacity: 0, filter: 'blur(8px)' }, { yPercent: 0, rotateX: 0, opacity: 1, filter: 'blur(0px)', stagger: .012, duration: .22 }, i - .45)
-        .fromTo(p._items, { y: 46, opacity: 0 }, { y: 0, opacity: 1, stagger: .025, duration: .2 }, i - .4);
+      tl.set(p, { autoAlpha: 1 }, i - .42)
+        .fromTo(p._chars, { yPercent: 110, rotateX: -90, opacity: 0, filter: 'blur(8px)' }, { ...SHOWN, stagger: .012, duration: .2, immediateRender: false }, i - .42)
+        .fromTo(p._items, { y: 46, opacity: 0 }, { ...ITEM_SHOWN, stagger: .025, duration: .18, immediateRender: false }, i - .38);
     }
     if (i < n - 1) {
-      tl.to(p._chars, { yPercent: -110, rotateX: 90, opacity: 0, filter: 'blur(8px)', stagger: .008, duration: .16, ease: 'power2.in' }, i + .25)
-        .to(p._items, { y: -46, opacity: 0, stagger: .015, duration: .14, ease: 'power2.in' }, i + .25)
-        .set(p, { autoAlpha: 0 }, i + .5);
+      tl.fromTo(p._words, { ...SHOWN }, { yPercent: -110, rotateX: 90, opacity: 0, filter: 'blur(8px)', stagger: .03, duration: .16, ease: 'power2.in', immediateRender: false }, i + .22)
+        .fromTo(p._out, { ...ITEM_SHOWN }, { y: -46, opacity: 0, stagger: .015, duration: .14, ease: 'power2.in', immediateRender: false }, i + .22)
+        .set(p, { autoAlpha: 0 }, i + .44);
     }
   });
   tl.set({}, {}, n - 1);

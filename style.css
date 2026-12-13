@@ -27,7 +27,7 @@
   /* cromo: cielo bianco, orizzonte scuro, riflesso blu in basso */
   /* cromo omogeneo: argento che sfuma nel blu, senza la linea scura a meta' */
   /* cromo con piu' blu: riflesso argento in alto, meta' inferiore in blu acciaio */
-  --chrome-g: linear-gradient(180deg, #f6f9ff 0%, #cfd7e6 13%, #8692aa 28%, #3e4a66 42%, #5d74a6 47%, #c4d3f2 52%, #6f8fdc 61%, #3c63d2 74%, #2a4fc4 84%, #6d97ff 94%, #cfe0ff 100%);
+  --chrome-g: linear-gradient(180deg, #f6f8fc 0%, #d3d9e4 14%, #8a93a6 30%, #3e4658 44%, #5f6b85 48%, #d4dbe8 53%, #9aa6bc 63%, #6a7fae 76%, #4c6cc4 86%, #8fb0f0 95%, #dfe8fa 100%);
 }
 body.red, .red { --acc: #ff4d1a; --acc2: #ffb36b; }   /* soldi non rintracciabili = fuoco */
 
@@ -481,3 +481,10 @@ body.glitch::before { animation: glitch-veil .5s steps(1, end) both; }
 .legal-b b { color: var(--ink); }
 .legal-b a { color: var(--acc2); }
 .legal-b .upd { color: var(--mute); font-size: .78rem; }
+
+/* titoli grandi: non selezionabili / evidenziabili col cursore */
+.chrome, .chrome *, #title, .panel h3, .crew-t, .boot-name { -webkit-user-select: none; user-select: none; }
+.chrome::selection, .chrome *::selection { background: transparent; }
+
+/* menu Antilag: le ultime 4 tacche di Fiamma e Scoppiettio diventano arancioni quando le raggiungi */
+.rng .seg::after { background: linear-gradient(90deg, color-mix(in srgb, var(--acc) 75%, #000) 0%, var(--acc) 48%, var(--acc2) 80%, #ff7a1a 80%, #ff9a3c 100%); }
