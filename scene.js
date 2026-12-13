@@ -274,7 +274,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
       float t = uTime * .006 * uSpeed;
       vec2 q = vec2(fbm(p * .55 + vec2(t, 0.)), fbm(p * .55 + vec2(.37, .11) - vec2(0., t * .8)));
       float d = fbm(p * .65 + (q - .5) * .55 + vec2(t * .4, -uScroll * .25 * uSpeed));
-      d = smoothstep(.38, .82, d);
+      d = smoothstep(.45, .88, d);            // soglia piu' alta = fumo piu' rado
       float edge = smoothstep(0., .2, vUv.x) * smoothstep(1., .8, vUv.x) * smoothstep(0., .22, vUv.y) * smoothstep(1., .72, vUv.y);
       float vert = mix(1., smoothstep(.95, .1, vUv.y), uLow);
       float a = d * edge * vert * uOp;
@@ -283,10 +283,10 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     }`;
   const smoke = [];
   for (const [z, y, w, h, scale, speed, op, low, lum, seed] of [
-    [-110, 6, 380, 210, 1.1, .5, .75, .2, 1.0, .1],     // fondale lontano
-    [-70, 2, 260, 150, 1.4, .8, .6, .45, .95, .43],     // strato medio
-    [-40, -3, 170, 90, 1.8, 1.1, .5, .8, .9, .77],      // fumo basso, verso il suolo
-    [-20, -5, 110, 50, 2.3, 1.5, .28, .9, .85, .19],    // veli in primo piano
+    [-110, 6, 380, 210, 1.1, .5, .34, .2, 1.0, .1],     // fondale lontano
+    [-70, 2, 260, 150, 1.4, .8, .24, .45, .95, .43],     // strato medio
+    [-40, -3, 170, 90, 1.8, 1.1, .18, .8, .9, .77],      // fumo basso, verso il suolo
+    [-20, -5, 110, 50, 2.3, 1.5, .08, .9, .85, .19],    // veli in primo piano
   ]) {
     const m = new THREE.ShaderMaterial({
       uniforms: { ...bgU, uSeed: { value: seed }, uSpeed: { value: speed }, uScale: { value: scale }, uOp: { value: op }, uLow: { value: low }, uLum: { value: lum } },
