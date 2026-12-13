@@ -39,13 +39,20 @@
 
 <!-- intro: l'interfaccia si avvia e fa apparire il logo (avanzamento reale del caricamento dei modelli) -->
 <div id="pre" role="status" aria-label="Caricamento">
-  <div class="boot-frame" id="bootFrame" aria-hidden="true"><i class="cn tl"></i><i class="cn tr"></i><i class="cn bl"></i><i class="cn br"></i><i class="boot-line"></i></div>
-  <div class="pre-in" id="bootC">
-    <div class="boot-logo"><img src="agenzia-nobg.png" alt="" class="pre-logo" width="220" height="220"><i class="boot-sheen"></i></div>
-    <p class="boot-name big chrome" aria-hidden="true">L'Agenzia</p>
-    <div class="pre-leds" id="preLeds" aria-hidden="true"></div>
-    <p class="pre-rpm mono" aria-hidden="true"><span id="preT">Avvio sistema</span><span><b id="preRpm">0</b>%</span></p>
+  <div class="boot" id="bootC" aria-hidden="true">
+    <svg class="boot-ring" viewBox="0 0 240 240">
+      <circle class="r-track" cx="120" cy="120" r="104"/>
+      <circle class="r-prog" id="ringFg" cx="120" cy="120" r="104"/>
+      <circle class="r-dash" cx="120" cy="120" r="116"/>
+      <circle class="r-inner" cx="120" cy="120" r="92"/>
+    </svg>
+    <div class="boot-logo">
+      <img src="agenzia-nobg.png" alt="" class="ghost g1" width="200" height="200">
+      <img src="agenzia-nobg.png" alt="" class="ghost g2" width="200" height="200">
+      <img src="agenzia-nobg.png" alt="" class="pre-logo" width="200" height="200">
+    </div>
   </div>
+  <p class="pre-rpm mono" aria-hidden="true"><span id="preT">Avvio sistema</span><span><b id="preRpm">0</b>%</span></p>
   <div class="boot-log mono" id="bootLog" aria-hidden="true"></div>
 </div>
 

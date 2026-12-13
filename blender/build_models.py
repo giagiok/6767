@@ -1,4 +1,4 @@
-﻿"""
+"""
 L'AGENZIA - generatore dei modelli 3D (Blender 4.x / 5.x)
 ==========================================================
 Crea i tre modelli usati dal sito e li esporta in ../models/ come .glb:
@@ -267,7 +267,7 @@ def bez(p0, p1, p2, t):
 
 def export(fname):
     path = os.path.join(OUT, fname)
-    kw = dict(filepath=path, export_format='GLB', export_apply=True, export_yup=True)
+    kw = dict(filepath=path, export_format='GLB', export_apply=True, export_yup=True, export_draco_mesh_compression_enable=True, export_draco_mesh_compression_level=7)
     try:
         bpy.ops.export_scene.gltf(**kw, export_cameras=False, export_lights=False)
     except TypeError:
@@ -369,90 +369,309 @@ def volute_rings(R0, r0, r1, span, zc, steps, out_len=0., out_steps=0, start_len
     return rings
 
 
+def normal_img(name, S, octs, strength=2.0, seed=3):
+    """mappa normale da rumore: microfusione dell'alluminio / ghisa"""
+    import random
+    grids = []
+    for g, a in octs:
+        random.seed(g * 13 + seed)
+        grids.append(([[random.random() for _ in range(g)] for _ in range(g)], g, a))
+
+    def h(x, y):
+        v = 0.
+        for grid, g, a in grids:
+            fx, fy = (x % S) / S * g, (y % S) / S * g
+            ix, iy = int(fx), int(fy)
+            tx, ty = fx - ix, fy - iy
+            tx, ty = tx * tx * (3 - 2 * tx), ty * ty * (3 - 2 * ty)
+            x0, x1, y0, y1 = ix % g, (ix + 1) % g, iy % g, (iy + 1) % g
+            top = grid[y0][x0] * (1 - tx) + grid[y0][x1] * tx
+            bot = grid[y1][x0] * (1 - tx) + grid[y1][x1] * tx
+            v += (top * (1 - ty) + bot * ty) * a
+        return v
+    H = [[h(x, y) for x in range(S)] for y in range(S)]
+
+    def f(x, y):
+        dx = (H[y][(x + 1) % S] - H[y][(x - 1) % S]) * strength
+        dy = (H[(y + 1) % S][x] - H[(y - 1) % S][x]) * strength
+        n = Vector((-dx, -dy, 1)).normalized()
+        return (n.x * .5 + .5, n.y * .5 + .5, n.z * .5 + .5)
+    img = image(name, S, S, f)
+    try:
+        img.colorspace_settings.name = 'Non-Color'
+    except Exception:
+        pass
+    return img
+
+
+def mat_n(name, col, metal, rough, nimg, strength=.6, coat=0.):
+    """materiale PBR con mappa normale (esportata nel GLB)"""
+    m = mat(name, col, metal, rough, coat=coat)
+    nt = m.node_tree
+    b = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED')
+    t = nt.nodes.new('ShaderNodeTexImage')
+    t.image = nimg
+    nm = nt.nodes.new('ShaderNodeNormalMap')
+    nm.inputs['Strength'].default_value = strength
+    nt.links.new(t.outputs['Color'], nm.inputs['Color'])
+    nt.links.new(nm.outputs['Normal'], b.inputs['Normal'])
+    return m
+
+
+def cyl_uv(ob, su=4., sv=2.):
+    me = ob.data
+    uvl = me.uv_layers[0] if me.uv_layers else me.uv_layers.new(name='UVMap')
+    for l in me.loops:
+        co = me.vertices[l.vertex_index].co
+        uvl.data[l.index].uv = ((math.atan2(co.y, co.x) / TAU + .5) * su, co.z * sv + (co.x + co.y) * .15)
+    return ob
+
+
+def bolt(name, r, h, mats, xf, washer=None):
+    """bullone a testa esagonale con rondella"""
+    parts = [hexnut(name + '_h', r, h, mats, xf)]
+    if washer is not None:
+        parts.append(lathe(name + '_w', [(r * .55, -h * .18), (r * 1.45, -h * .18), (r * 1.45, 0), (r * .55, 0)], washer, seg=24, xf=xf))
+    return parts
+
+
+def text_mesh(name, body, size, depth, m, xf, font=None):
+    """scritta in rilievo (testo di Blender convertito in mesh)"""
+    cu = bpy.data.curves.new(name, 'FONT')
+    cu.body = body
+    cu.size = size
+    cu.extrude = depth
+    cu.align_x, cu.align_y = 'CENTER', 'CENTER'
+    try:
+        cu.bevel_depth = depth * .35
+        cu.bevel_resolution = 1
+    except Exception:
+        pass
+    if font:
+        cu.font = font
+    tmp = bpy.data.objects.new(name + '_t', cu)
+    bpy.context.scene.collection.objects.link(tmp)
+    tmp.matrix_world = xf
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(tmp.evaluated_get(dg))
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(ob)
+    ob.matrix_world = tmp.matrix_world.copy()
+    bpy.data.objects.remove(tmp, do_unlink=True)
+    me.materials.clear()
+    me.materials.append(m)
+    shade(me, True, 30)
+    return ob
+
+
+def load_font():
+    for p in (r'C:\Windows\Fonts\ariblk.ttf', r'C:\Windows\Fonts\arialbd.ttf'):
+        if os.path.exists(p):
+            try:
+                return bpy.data.fonts.load(p)
+            except Exception:
+                pass
+    return None
+
+
+def volute2(R0, r0, r1, span, zc, steps, sq=.86, out_len=0., out_steps=0, start_len=0., start_steps=0, sign=1, bead=True):
+    """chiocciola con sezione leggermente ovale (piu' realistica) e bordino per il manicotto"""
+    rings = []
+    Z = Vector((0, 0, 1))
+    if start_len:
+        Rc = R0 + r0
+        for i in range(start_steps):
+            s = start_len * (1 - i / start_steps)
+            rings.append((Vector((Rc, -s * sign, zc)), Vector((1, 0, 0)), Z, r0, r0 * sq))
+    for i in range(steps + 1):
+        f = i / steps
+        th = span * f * sign
+        rt = r0 + (r1 - r0) * f
+        u = Vector((math.cos(th), math.sin(th), 0))
+        rings.append((u * (R0 + rt) + Z * (zc + rt * (1 - sq) * .5), u, Z, rt, rt * sq))
+    if out_len:
+        th = span * sign
+        u = Vector((math.cos(th), math.sin(th), 0))
+        T = Vector((-math.sin(th), math.cos(th), 0)) * sign
+        c0 = u * (R0 + r1) + Z * (zc + r1 * (1 - sq) * .5)
+        for i in range(1, out_steps + 1):
+            f = i / out_steps
+            rr = r1 + (r1 * sq - r1) * 0 - .04 * f        # il tubo di uscita si arrotonda
+            rings.append((c0 + T * (out_len * f), u, Z, rr, r1 * sq + (rr - r1 * sq) * f))
+        end = c0 + T * out_len
+        rr = r1 - .04
+        if bead:
+            for d, k in ((-.22, 0), (-.18, .045), (-.12, .045), (-.08, 0)):
+                rings.append((end + T * d, u, Z, rr + k, rr + k))
+            rings = [r for r in rings if (r[0] - c0).dot(T) <= out_len - .22 + 1e-6 or r[3] != rr] if False else rings
+        rings.append((end + T * .02, u, Z, rr + .02, rr + .02))
+        rings.append((end + T * .04, u, Z, rr - .025, rr - .025))
+        rings.append((end - T * .3, u, Z, rr - .05, rr - .05))
+    return rings
+
+
 def build_turbo():
+    """turbocompressore realistico, scomponibile in molti pezzi (vista esplosa nel sito).
+    Asse della girante = Z, aspirazione verso +Z, alto = +Y."""
     wipe()
-    alu = mat('AlluminioFuso', '#b9bec7', 1, .36)
-    polish = mat('AlluminioLucido', '#e9ecf1', 1, .12)
-    iron = mat('GhisaTurbina', '#3a3735', .85, .55)
-    chra = mat('Ghisa', '#55575c', .8, .48)
-    chrome = mat('Cromo', '#f2f4f8', 1, .06)
+    font = load_font()
+    n_alu = normal_img('n_alluminio', 256, [(64, .35), (128, .35), (256, .3)], strength=1.1, seed=5)
+    n_iron = normal_img('n_ghisa', 256, [(32, .3), (128, .35), (256, .35)], strength=1.8, seed=9)
+    braid = image('treccia', 64, 64, lambda x, y: (lambda v: (v, v, v * 1.04))(
+        .25 + .45 * (math.sin((x + y) * math.pi / 8) ** 2) * (.6 + .4 * math.sin((x - y) * math.pi / 8) ** 2)))
+    cast = mat_n('AlluFuso', '#b3b8c1', .9, .46, n_alu, .3)
+    mach = mat('AlluLavorato', '#dfe3e8', 1, .2)
+    billet = mat('Billet', '#eef0f3', 1, .1)
+    iron = mat_n('GhisaTurbina', '#3a3734', .85, .6, n_iron, .45)
+    chra_m = mat_n('Ghisa', '#4b4e54', .8, .5, n_iron, .35)
+    iron_mach = mat('GhisaLavorata', '#8d9097', 1, .28)
+    chrome = mat('Cromo', '#f2f4f8', 1, .08)
+    steel = mat('Bulloneria', '#9aa0a8', 1, .32)
+    inconel = mat('Inconel', '#6f6b66', .95, .38)
     blue = mat('AnodizzatoBlu', '#1647d8', .9, .28, coat=.4)
+    hose = mat('SiliconeBlu', '#1745c8', 0, .55)
+    braid_m = mat('Treccia', '#ffffff', .95, .42, img=braid)
     heat = mat('TitanioTermico', '#ffffff', 1, .22, img=heat_img())
     dark = mat('InternoScuro', '#0b0c10', .5, .6)
-    bolt = mat('Bulloneria', '#8d9098', 1, .3)
+    stain = mat('InoxScudo', '#c8ccd3', 1, .3)
 
-    groups = {}
-    # girante del compressore + dado
-    groups['CompWheel'] = wheel_blades('cw_', polish) + [hexnut('cw_nut', .085, .16, chrome, TR(0, 0, .62))]
-    # coperchio del compressore: bocca di aspirazione + profilo della chiocciola
+    G = {}
+    # ---------- girante del compressore (billet) + dado ----------
+    G['CompNut'] = bolt('cn', .085, .17, chrome, TR(0, 0, .62))
+    G['CompWheel'] = wheel_blades('cw_', billet, nb=7)
+    # ---------- coperchio: bocca di aspirazione con anello anti-pompaggio ----------
+    cov = [(1.34, -.05), (1.34, .3), (1.32, .39), (1.27, .43), (.97, .43), (.95, .45), (.92, .47), (.9, .6), (.9, .8), (.88, .81), (.88, .85),
+           (.9, .86), (.9, 1.0), (.93, 1.02), (.95, 1.06), (.93, 1.1), (.9, 1.12), (.9, 1.22), (.87, 1.26), (.8, 1.27), (.76, 1.24),
+           (.75, 1.1), (.75, .55), (.74, .5)]
     shr = [bez(*SHR, i / 16) for i in range(17)]
-    cover = [(1.32, -.05), (1.2, .18), (1.0, .36), (.86, .5), (.8, .62), (.79, .98), (.85, 1.0), (.86, 1.08), (.8, 1.1),
-             (.79, 1.2), (.76, 1.25), (.7, 1.27), (.65, 1.25), (.63, 1.18), (.63, .62)] + [(r + .025, z + .025) for r, z in shr] + [(1.12, -.1)]
-    comp = [lathe('cc_cover', cover, alu, seg=112),
-            tube('cc_volute', volute_rings(1.15, .14, .44, TAU * .93, -.22, 120, out_len=1.15, out_steps=8), alu, seg=44)]
-    # bulloni sul bordo della chiocciola
+    sleeve = [(.7, .48), (.7, 1.0), (.69, 1.03), (.66, 1.04), (.64, 1.02), (.64, .62)] + [(r + .03, z + .02) for r, z in shr] + [(1.12, -.1)]
+    ic = [cyl_uv(lathe('ic_cover', cov, cast, seg=128, sharp=28)), lathe('ic_sleeve', sleeve, mach, seg=128, sharp=28),
+          lathe('ic_face', [(.97, .431), (1.27, .431), (1.27, .434), (.97, .434)], mach, seg=128)]
     for i in range(6):
-        a = TAU * (i + .5) / 6
-        comp.append(hexnut('cc_bolt%d' % i, .05, .06, bolt, TR(1.45 * math.cos(a), 1.45 * math.sin(a), -.42) @ RX(180)))
-    groups['CompHousing'] = comp
-    groups['Backplate'] = [lathe('bp', [(0, -.62), (1.5, -.62), (1.56, -.57), (1.56, -.45), (1.5, -.4), (1.2, -.38), (0, -.38)], alu, seg=96)]
-    # cartuccia centrale con raccordi olio e acqua
-    ch = [lathe('ch_body', [(0, -1.32), (.48, -1.32), (.55, -1.26), (.55, -1.12), (.6, -1.1), (.6, -1.04), (.55, -1.02), (.55, -.75), (.64, -.7), (.64, -.64), (0, -.64)], chra, seg=72)]
-    ch.append(hexnut('ch_oilnut', .13, .12, bolt, TR(0, .5, -.98) @ RX(-90)))
-    ch.append(lathe('ch_oil', [(.06, 0), (.065, .3), (.08, .32), (.08, .4), (.06, .42), (.04, .42), (.04, .0)], chrome, seg=32, xf=TR(0, .62, -.98) @ RX(-90)))
-    ch.append(box('ch_drain', .5, .1, .34, chra, TR(0, -.6, -.98), bev=.03))
+        ic.append(box('rib%d' % i, .06, .05, .14, cast, TR(0, 0, .95) @ RZ(i * 60 + 30) @ TR(.725, 0, 0), bev=.01))
+    # scritte in rilievo sulla faccia frontale (si leggono dalla camera)
+    ic.append(text_mesh('logo', "L'AGENZIA", .2, .03, mach, TR(0, -1.1, .462), font))
+    ic.append(text_mesh('model', 'AGZ-6262  ·  1.05 A/R', .075, .014, mach, TR(0, 1.12, .448), font))
+    G['IntakeCover'] = ic
+    # ---------- chiocciola del compressore + piastrina di fusione ----------
+    vol = cyl_uv(tube('cv_volute', volute2(1.12, .16, .44, TAU * .93, -.2, 140, out_len=1.2, out_steps=10), cast, seg=48), 6, 3)
+    cv = [vol, lathe('cv_nipple', [(.04, 0), (.04, .16), (.055, .18), (.04, .22), (.03, .22), (.03, 0)], steel, seg=20,
+                     xf=TR(1.95, .2, -.2) @ RX(-90))]
+    G['CompVolute'] = cv
+    # anello di serraggio + 8 bulloni
+    cb = [lathe('cb_ring', [(1.42, -.44), (1.62, -.44), (1.62, -.4), (1.42, -.4)], mach, seg=96)]
+    for i in range(8):
+        a = TAU * (i + .5) / 8
+        cb += bolt('cb%d' % i, .045, .055, steel, TR(1.52 * math.cos(a), 1.52 * math.sin(a), -.4), steel)
+    G['CompBolts'] = cb
+    G['Backplate'] = [cyl_uv(lathe('bp', [(0, -.66), (1.62, -.66), (1.66, -.62), (1.66, -.5), (1.62, -.46), (1.2, -.44), (.2, -.44), (.2, -.42), (0, -.42)],
+                                   cast, seg=112, sharp=28))]
+    G['Seal'] = [torus('seal1', .2, .018, chrome, TR(0, 0, -.5), sR=48, sr=10), torus('seal2', .16, .014, chrome, TR(0, 0, -.56), sR=48, sr=10),
+                 lathe('collar', [(.07, -.62), (.24, -.62), (.24, -.58), (.07, -.58)], mach, seg=48)]
+    # ---------- cartuccia centrale (CHRA) ----------
+    ch = [cyl_uv(lathe('ch_core', [(0, -1.34), (.46, -1.34), (.52, -1.3), (.52, -1.2), (.56, -1.18), (.56, -.76), (.62, -.72), (.66, -.66), (0, -.66)], chra_m, seg=64, sharp=30)),
+          cyl_uv(lathe('ch_oct', [(.6, -1.15), (.66, -1.12), (.66, -.82), (.6, -.79)], chra_m, seg=8, sharp=20))]
+    ch.append(box('ch_oilpad', .42, .1, .32, chra_m, TR(0, .66, -.97), bev=.02))
+    ch.append(box('ch_drain', .5, .1, .34, chra_m, TR(0, -.66, -.97), bev=.02))
     for sx in (-1, 1):
-        ch.append(hexnut('ch_drainbolt%d' % sx, .045, .05, bolt, TR(.17 * sx, -.65, -.98) @ RX(90)))
-        ch.append(hexnut('ch_water%d' % sx, .1, .1, bolt, TR(.5 * sx, 0, -.98) @ RY(90 * sx)))
-        ch.append(lathe('ch_waterfit%d' % sx, [(.05, 0), (.05, .22), (.065, .24), (.065, .3), (.035, .3), (.035, 0)], chrome, seg=24, xf=TR(.58 * sx, 0, -.98) @ RY(90 * sx)))
-    groups['CHRA'] = ch
-    # chiocciola della turbina (ghisa) + flangia di ingresso
-    tv = volute_rings(.85, .4, .13, TAU * .9, -1.6, 100, start_len=1.0, start_steps=6)
-    th = [tube('th_volute', tv, iron, seg=40),
-          lathe('th_center', [(.42, -1.8), (.42, -2.3), (.47, -2.34), (.6, -2.34), (.64, -2.3), (.64, -2.2), (.56, -2.16), (.53, -2.0),
-                              (.7, -1.9), (.9, -1.78), (1.0, -1.62), (.98, -1.45), (.85, -1.33), (.6, -1.28), (0, -1.27)], iron, seg=96),
+        ch += bolt('ch_ob%d' % sx, .038, .05, steel, TR(.15 * sx, .71, -.97) @ RX(-90), steel)
+        ch += bolt('ch_db%d' % sx, .04, .05, steel, TR(.17 * sx, -.71, -.97) @ RX(90), steel)
+        ch += bolt('ch_banjo%d' % sx, .07, .08, steel, TR(.66 * sx, 0, -.97) @ RY(90 * sx), steel)
+    ch.append(lathe('ch_drainpipe', [(.1, 0), (.1, .45), (.12, .47), (.12, .55), (.08, .55), (.08, 0)], steel, seg=32, xf=TR(0, -.71, -.97) @ RX(90)))
+    G['CHRA'] = ch
+    # linee dell'olio e dell'acqua in treccia con raccordi AN blu
+    ol = []
+    pts = [Vector((0, .7, -.97)), Vector((0, 1.0, -.97)), Vector((0, 1.3, -.8)), Vector((0, 1.45, -.4)), Vector((0, 1.5, .1))]
+
+    def hose_tube(nm, P, r, m, n=36):
+        rings = []
+        for i in range(n + 1):
+            t = i / n * (len(P) - 1)
+            k = min(int(t), len(P) - 2)
+            f = t - k
+            p0, p1 = P[k], P[k + 1]
+            pm = P[k - 1] if k > 0 else p0 - (p1 - p0)
+            p2 = P[k + 2] if k + 2 < len(P) else p1 + (p1 - p0)
+            c = .5 * ((2 * p0) + (-pm + p1) * f + (2 * pm - 5 * p0 + 4 * p1 - p2) * f * f + (-pm + 3 * p0 - 3 * p1 + p2) * f * f * f)
+            T = (p1 - p0).normalized()
+            u = T.cross(Vector((1, 0, 0)) if abs(T.x) < .9 else Vector((0, 1, 0))).normalized()
+            rings.append((c, u, T.cross(u).normalized(), r, r))
+        return tube(nm, rings, m, seg=16, uv=lambda i, k: (i / n * 14, k * 2))
+    ol.append(hose_tube('oilline', pts, .045, braid_m))
+    ol.append(hexnut('an1', .07, .09, blue, TR(0, .72, -.97) @ RX(-90)))
+    ol.append(hexnut('an2', .07, .09, blue, TR(0, 1.5, .02) @ RX(0)))
+    for sx in (-1, 1):
+        wp = [Vector((.72 * sx, 0, -.97)), Vector((.95 * sx, -.1, -1.0)), Vector((1.1 * sx, -.5, -1.1)), Vector((1.1 * sx, -1.0, -1.15))]
+        ol.append(hose_tube('waterline%d' % sx, wp, .04, braid_m, 24))
+    G['OilLines'] = ol
+    G['HeatShield'] = [lathe('hs', [(.5, -1.38), (1.02, -1.38), (1.05, -1.35), (1.05, -1.33), (.5, -1.33)], stain, seg=96, rip=(36, .012))]
+    # ---------- albero con girante della turbina ----------
+    G['TurbineShaft'] = [lathe('shaft', [(0, -1.95), (.055, -1.95), (.055, .58), (0, .58)], mach, seg=24)] + \
+        wheel_blades('tw_', inconel, sc=.42, nb=6, xf=TR(0, 0, -2.02) @ RX(180))
+    # ---------- chiocciola della turbina (ghisa) ----------
+    tv = volute2(.85, .4, .13, TAU * .9, -1.62, 110, sq=.9, start_len=1.0, start_steps=6)
+    th = [cyl_uv(tube('th_volute', tv, iron, seg=44), 6, 3),
+          cyl_uv(lathe('th_center', [(.42, -1.8), (.42, -2.26), (.47, -2.3), (.62, -2.3), (.66, -2.26), (.66, -2.18), (.56, -2.14), (.53, -2.0),
+                                     (.7, -1.9), (.9, -1.78), (1.0, -1.62), (.98, -1.45), (.85, -1.4), (.6, -1.4), (0, -1.39)], iron, seg=112, sharp=30)),
+          lathe('th_vflange', [(.56, -2.3), (.66, -2.3), (.66, -2.36), (.56, -2.36)], iron_mach, seg=96),
           lathe('th_cap', [(0, -1.85), (.43, -1.85), (.43, -1.8), (0, -1.8)], dark, seg=48),
-          box('th_flange', 1.2, .14, 1.1, iron, TR(1.25, -1.02, -1.6), bev=.04)]
+          box('th_flange', 1.22, .16, 1.12, iron, TR(1.25, -1.03, -1.62), bev=.035)]
     for i, (dx, dz) in enumerate(((-1, -1), (-1, 1), (1, -1), (1, 1))):
-        th.append(hexnut('th_stud%d' % i, .06, .07, bolt, TR(1.25 + .44 * dx, -1.09, -1.6 + .4 * dz) @ RX(90)))
-    groups['TurbineHousing'] = th
-    groups['TurbineWheel'] = wheel_blades('tw_', chra, sc=.4, nb=6, xf=TR(0, 0, -2.02) @ RX(180))
-    # downpipe in titanio con colorazione da calore + fascetta V-band
-    dp = []
-    rings = []
-    N = 40
+        th.append(lathe('stud%d' % i, [(.03, 0), (.03, .22), (0, .22)], steel, seg=12, xf=TR(1.25 + .44 * dx, -1.11, -1.62 + .4 * dz) @ RX(90)))
+        th += bolt('thn%d' % i, .06, .07, steel, TR(1.25 + .44 * dx, -1.12, -1.62 + .4 * dz) @ RX(90), steel)
+    G['TurbineHousing'] = th
+    # ---------- fascetta V-band + downpipe in titanio ----------
+    vb = []
+    for k in (0, 1):
+        rings = []
+        for i in range(37):
+            a = math.pi * k + math.pi * .96 * i / 36 + .06
+            u = Vector((math.cos(a), math.sin(a), 0))
+            rings.append((u * .7 + Vector((0, 0, -2.36)), u, Vector((0, 0, 1)), .06, .05))
+        vb.append(tube('vb%d' % k, rings, chrome, seg=12))
+    vb.append(box('vb_bolt', .1, .3, .12, steel, TR(.76, 0, -2.36), bev=.02))
+    vb += bolt('vb_nut', .045, .06, steel, TR(.76, .17, -2.36) @ RX(-90))
+    G['VBand'] = vb
+    dp, rings, N = [], [], 44
     for i in range(N + 1):
         f = i / N
         if f < .55:
             p = f / .55 * math.pi / 2
-            c = Vector((1 - math.cos(p), 0, -2.3 - math.sin(p)))
+            c = Vector((1 - math.cos(p), 0, -2.38 - math.sin(p)))
             T = Vector((math.sin(p), 0, -math.cos(p)))
         else:
-            c = Vector((1 + (f - .55) / .45 * .95, 0, -3.3))
+            c = Vector((1 + (f - .55) / .45 * .95, 0, -3.38))
             T = Vector((1, 0, 0))
         u = Vector((0, 1, 0))
         rings.append((c, u, T.cross(u).normalized(), .5, .5))
     dp.append(tube('dp_pipe', rings, heat, seg=48, uv=lambda i, k: (i / N, k)))
-    dp.append(lathe('dp_tip', [(.53, 0), (.53, .34), (.51, .38), (.47, .38), (.45, .34), (.45, .02)], chrome, seg=64, xf=TR(1.92, 0, -3.3) @ RY(90)))
-    dp.append(torus('dp_vband', .62, .06, chrome, TR(0, 0, -2.3)))
-    dp.append(box('dp_vbolt', .1, .26, .12, chrome, TR(.68, 0, -2.3), bev=.02))
-    groups['Downpipe'] = dp
-    # attuatore della wastegate (blu anodizzato)
-    act = [lathe('ac_can', [(0, 0), (.28, 0), (.36, .06), (.38, .14), (.42, .15), (.42, .19), (.38, .2), (.34, .3), (.2, .36), (0, .37)], blue, seg=72, xf=TR(-1.05, 1.2, -1.28)),
-           lathe('ac_nip', [(.04, 0), (.04, .14), (.055, .16), (.04, .2), (.03, .2), (.03, 0)], chrome, seg=24, xf=TR(-1.05, 1.2, -.92)),
-           lathe('ac_rod', [(.03, 0), (.03, .42), (0, .42)], chrome, seg=20, xf=TR(-1.05, 1.2, -1.7)),
-           box('ac_arm', .12, .5, .08, polish, TR(-1.0, .98, -1.7) @ RZ(15), bev=.02),
-           box('ac_brk', .1, .5, .42, alu, TR(-.95, 1.0, -.95) @ RZ(35), bev=.02)]
-    groups['Actuator'] = act
+    dp.append(lathe('dp_flange', [(.5, 0), (.64, 0), (.64, .06), (.5, .06)], iron_mach, seg=96, xf=TR(0, 0, -2.44)))
+    dp.append(lathe('dp_tip', [(.53, 0), (.53, .34), (.51, .38), (.47, .38), (.45, .34), (.45, .02)], chrome, seg=64, xf=TR(1.92, 0, -3.38) @ RY(90)))
+    G['Downpipe'] = dp
+    # ---------- attuatore della wastegate ----------
+    act = [lathe('ac_can', [(0, 0), (.28, 0), (.36, .06), (.38, .14), (.42, .15), (.43, .17), (.42, .19), (.38, .2), (.34, .3), (.2, .36), (0, .37)], blue, seg=80,
+                 xf=TR(-1.05, 1.25, -1.32)),
+           lathe('ac_nip', [(.04, 0), (.04, .14), (.055, .16), (.04, .2), (.03, .2), (.03, 0)], steel, seg=24, xf=TR(-1.05, 1.25, -.96)),
+           lathe('ac_rod', [(.03, 0), (.03, .45), (0, .45)], chrome, seg=20, xf=TR(-1.05, 1.25, -1.78)),
+           lathe('ac_thread', [(.045, 0), (.045, .2), (0, .2)], steel, seg=24, rip=(18, .08), xf=TR(-1.05, 1.25, -1.72)),
+           box('ac_clevis', .14, .12, .14, steel, TR(-1.05, 1.2, -1.82), bev=.015),
+           box('ac_arm', .12, .55, .07, mach, TR(-1.0, 1.0, -1.82) @ RZ(15), bev=.015),
+           box('ac_brk', .1, .55, .5, cast, TR(-.95, 1.02, -.92) @ RZ(35), bev=.02)]
+    act += bolt('ac_b1', .04, .05, steel, TR(-.82, .85, -.9) @ RX(90) @ RY(0), steel)
+    # tubetto in silicone dal compressore all'attuatore
+    hp = [Vector((1.95, .38, -.2)), Vector((1.6, 1.4, -.3)), Vector((.3, 1.9, -.6)), Vector((-.8, 1.55, -.85)), Vector((-1.05, 1.25, -.93))]
+    G['Actuator'] = act
 
-    objs = {}
-    for name, parts in groups.items():
-        objs[name] = join(parts, name)
-    empty('Exhaust', (2.3, 0, -3.3), objs['Downpipe'])
-    empty('ExhaustDir', (3.3, 0, -3.3), objs['Downpipe'])
+    objs = {name: join(parts, name) for name, parts in G.items()}
+    empty('Exhaust', (2.3, 0, -3.38), objs['Downpipe'])
+    empty('ExhaustDir', (3.3, 0, -3.38), objs['Downpipe'])
     export('turbo.glb')
     if PREV:
         preview('turbo', (4.6, 3.4, 6.2), (0, 0, -.9), 32)
+        bpy.data.objects['cam'].location = (1.2, -.4, 7.5)
+        bpy.data.objects['cam'].rotation_euler = (Vector((0, -.2, 0)) - Vector((1.2, -.4, 7.5))).to_track_quat('-Z', 'Y').to_euler()
+        bpy.context.scene.render.filepath = os.path.join(PREV, 'turbo_front.png')
+        bpy.ops.render.render(write_still=True)
 
 
 # ================================================================= NOS
@@ -722,131 +941,235 @@ def plane(name, x0, x1, y0, y1, z, mats, down=False, uvs=None):
 
 
 def build_garage():
-    """officina in penombra (unitÃ  = metri, pavimento a z=0): pavimento in cemento lucido,
-    pareti in lamiera grecata, pilastri, travi e plafoniere, strisce al neon blu,
-    serranda, banco da lavoro, cassettiere, gomme, fusti, ponte sollevatore e insegna col logo"""
+    """officina industriale in penombra (unita' = metri, pavimento a z=0, ingresso verso -Y).
+    Lunga 64 m: nel sito la camera la percorre man mano che si scorre la pagina.
+    Tutto viene unito per materiale (poche chiamate di disegno = sito fluido)."""
     wipe()
-    conc = noise_img('cemento', 512, [(4, .55), (16, .25), (64, .14), (256, .08)], .2, .22)
+    font = load_font()
+    X, Y0, Y1, H = 11, -8, 56, 7
+
+    # ---------- texture ----------
+    def floor_f():
+        import random
+        random.seed(7)
+        stains = [(random.uniform(0, 512), random.uniform(0, 512), random.uniform(18, 70), random.uniform(.25, .6)) for _ in range(9)]
+        base = noise_img('tmp_c', 512, [(4, .55), (16, .25), (64, .14), (256, .08)], .2, .22)
+        px = list(base.pixels)
+        bpy.data.images.remove(base)
+
+        def f(x, y):
+            i = (y * 512 + x) * 4
+            c = px[i]
+            for sx, sy, r, k in stains:
+                d = math.hypot(x - sx, y - sy) / r
+                if d < 1:
+                    c *= 1 - k * (1 - d * d) * .8
+            return (c, c, c * 1.04)
+        return image('cemento', 512, 512, f)
+    conc = floor_f()
+    rough = image('ruvidezza', 128, 128, lambda x, y: (1, .28 + .3 * (.5 + .5 * math.sin(x * .09 + math.sin(y * .05) * 2) * math.sin(y * .07)), 0))
+    try:
+        rough.colorspace_settings.name = 'Non-Color'
+    except Exception:
+        pass
     haz = image('hazard', 128, 32, lambda x, y: (.85, .65, .05) if ((x + y) // 16) % 2 else (.04, .04, .05))
-    floor = mat('G_Pavimento', '#ffffff', 0, .38, coat=.4, coat_r=.18, img=conc)
-    wallm = mat('G_Lamiera', '#3b3f47', .55, .5)
-    darkm = mat('G_Scuro', '#16181d', .3, .7)
-    block = mat('G_Blocchi', '#4a4b4f', 0, .85)
-    col = mat('G_Pilastro', '#5a5b5f', 0, .8)
+    n_fab = normal_img('n_telo', 128, [(8, .5), (24, .3), (64, .2)], strength=4, seed=21)
+
+    floor = mat('G_Pavimento', '#ffffff', 0, .4, coat=.35, coat_r=.2, img=conc)
+    nt = floor.node_tree
+    b = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED')
+    tr = nt.nodes.new('ShaderNodeTexImage'); tr.image = rough
+    sep = nt.nodes.new('ShaderNodeSeparateColor')
+    nt.links.new(tr.outputs['Color'], sep.inputs[0])
+    nt.links.new(sep.outputs[1], b.inputs['Roughness'])
+    wallm = mat('G_Lamiera', '#363a42', .6, .48)
+    paintw = mat('G_Muro', '#24262b', 0, .85)
+    stripe = mat('G_StrisciaBlu', '#1238a8', .1, .5)
+    steel = mat('G_Acciaio', '#2b2e35', .8, .42)
+    steel_l = mat('G_AcciaioChiaro', '#5d636d', .9, .35)
     hazm = mat('G_Hazard', '#ffffff', 0, .6, img=haz)
-    steel = mat('G_Acciaio', '#2c2f36', .8, .45)
-    white = mat('G_LuceBianca', '#ffffff', 0, .3, emit='#dfe8ff', es=7)
+    white = mat('G_LuceBianca', '#ffffff', 0, .3, emit='#e6eeff', es=7)
+    warm = mat('G_LuceCalda', '#ffffff', 0, .3, emit='#ffd9a8', es=6)
     neon = mat('G_NeonBlu', '#1f6bff', 0, .3, emit='#2f6bff', es=10)
-    paint = mat('G_VerniceNera', '#0d0e12', .4, .28, coat=.8)
+    win = mat('G_Finestra', '#0a1430', .2, .1, emit='#1a3a7a', es=.6)
+    exitm = mat('G_Uscita', '#00aa33', 0, .3, emit='#16ff7a', es=3)
+    shade_m = mat('G_Paralume', '#1b2a26', .5, .45)
+    blackp = mat('G_VerniceNera', '#0d0e12', .4, .28, coat=.8)
     bluep = mat('G_VerniceBlu', '#123aa8', .4, .35, coat=.5)
     chrome = mat('G_Cromo', '#d8dde6', 1, .15)
     rubber = mat('G_Gomma', '#101012', 0, .8)
     wood = mat('G_Banco', '#2a2522', 0, .7)
     peg = mat('G_Pannello', '#202329', .2, .6)
     lines = mat('G_Strisce', '#c9ced9', 0, .6)
+    yel = mat('G_GialloPav', '#c99a12', 0, .6)
+    cover = mat_n('G_Telo', '#2c3442', 0, .9, n_fab, .9)
+    card = mat('G_Cartone', '#8a6a43', 0, .85)
+    red = mat('G_Rosso', '#a3150f', .3, .35, coat=.6)
+    orange = mat('G_Arancio', '#e2560e', 0, .5)
     logo = mat('G_Logo', '#ffffff', 0, .4)
 
-    X, Y0, Y1, H = 10, -8, 32, 5
-    plane('Floor', -X, X, Y0, Y1, 0, floor, uvs=[(-X / 3, Y0 / 3), (X / 3, Y0 / 3), (X / 3, Y1 / 3), (-X / 3, Y1 / 3)])
-    plane('Ceiling', -X, X, Y0, Y1, H, darkm, down=True)
-    parts = []
-    L = Y1 - Y0
-    parts.append(corrugated('wallL', L, H - .9, wallm, TR(-X, (Y0 + Y1) / 2, .9) @ RZ(90)))
-    parts.append(corrugated('wallR', L, H - .9, wallm, TR(X, (Y0 + Y1) / 2, .9) @ RZ(-90)))
-    parts.append(corrugated('wallB', 2 * X, H, wallm, TR(0, Y1, 0)))
-    parts.append(box('bandL', .3, L, .9, block, TR(-X + .15, (Y0 + Y1) / 2, .45), bev=0))
-    parts.append(box('bandR', .3, L, .9, block, TR(X - .15, (Y0 + Y1) / 2, .45), bev=0))
-    join(parts, 'Walls')
-    # pilastri con fascia di sicurezza
-    pil = []
+    P = []          # tutti i pezzi (poi uniti per materiale)
+    # ---------- pavimento, soffitto, pareti ----------
+    fl = plane('Floor', -X, X, Y0, Y1, 0, floor, uvs=[(-X / 3, Y0 / 3), (X / 3, Y0 / 3), (X / 3, Y1 / 3), (-X / 3, Y1 / 3)])
+    P.append(plane('Ceiling', -X, X, Y0, Y1, H, steel, down=True))
+    L, YC = Y1 - Y0, (Y0 + Y1) / 2
+    P.append(corrugated('wallL', L, H - 2.4, wallm, TR(-X, YC, 2.4) @ RZ(90)))
+    P.append(corrugated('wallR', L, H - 2.4, wallm, TR(X, YC, 2.4) @ RZ(-90)))
+    P.append(corrugated('wallB', 2 * X, H, wallm, TR(0, Y1, 0)))
     for sx in (-1, 1):
-        for y in (2, 10, 18, 26):
-            pil.append(box('col', .5, .5, H, col, TR(sx * 8.9, y, H / 2), bev=.02))
-            pil.append(box('haz', .54, .54, .8, hazm, TR(sx * 8.9, y, .4), bev=.01, uvfn=lambda co: (co.x * 2 + co.y * 2, co.z * 1.25)))
-    join(pil, 'Pillars')
-    # travi, plafoniere, neon
-    ceil = []
-    for y in range(-6, 32, 4):
-        ceil.append(box('beam', 2 * X, .2, .35, steel, TR(0, y, H - .18), bev=0))
-    lights = []
-    for y in (4, 12, 20, 28):
-        for x in (-5, 0, 5):
-            ceil.append(box('fix', 2.5, .26, .08, steel, TR(x, y + 2, H - .42), bev=.01))
-            if x == 0 or y in (12, 28):
-                lights.append(box('lamp', 2.4, .18, .03, white, TR(x, y + 2, H - .47), bev=0))
-    join(ceil, 'Beams')
-    join(lights, 'Lamps')
-    join([box('neonL', .05, L, .05, neon, TR(-X + .32, (Y0 + Y1) / 2, 2.6), bev=0),
-          box('neonR', .05, L, .05, neon, TR(X - .32, (Y0 + Y1) / 2, 2.6), bev=0),
-          box('neonB', 2 * X - .8, .05, .05, neon, TR(0, Y1 - .3, 4.3), bev=0),
-          box('neonF', 7.6, .05, .05, neon, TR(0, 0, .02), bev=0)], 'Neon')
-    # serranda
-    sh = [box('shf%d' % i, 7.4, .1, .06, steel, TR(0, Y1 - .15, .3 + i * .28), bev=.01) for i in range(14)]
-    sh += [box('shL', .25, .25, 4.2, steel, TR(-3.8, Y1 - .15, 2.1), bev=.02), box('shR', .25, .25, 4.2, steel, TR(3.8, Y1 - .15, 2.1), bev=.02),
-           box('shT', 8, .4, .5, steel, TR(0, Y1 - .25, 4.35), bev=.02)]
-    join(sh, 'Shutter')
-    # banco da lavoro con pannello forato e attrezzi
-    wb = [box('top', 3.2, .8, .07, wood, TR(-6.2, Y1 - .55, .95), bev=.01),
-          box('cab', 3.1, .7, .85, paint, TR(-6.2, Y1 - .55, .45), bev=.02),
-          box('peg', 3.2, .05, 1.3, peg, TR(-6.2, Y1 - .1, 1.75), bev=0)]
-    for i in range(7):
-        wb.append(box('tool', .05, .05, .35 + (i % 3) * .1, chrome, TR(-7.5 + i * .42, Y1 - .16, 1.8), bev=0))
-    for i in range(3):
-        wb.append(box('drw', 3.0, .02, .015, chrome, TR(-6.2, Y1 - .91, .25 + i * .27), bev=0))
-    join(wb, 'Bench')
-    # cassettiere sulla parete destra
+        P.append(box('lower', .25, L, 2.4, paintw, TR(sx * (X - .12), YC, 1.2), bev=0))
+        P.append(box('band', .02, L, .35, stripe, TR(sx * (X - .26), YC, 1.05), bev=0))
+        P.append(box('neon', .05, L, .05, neon, TR(sx * (X - .3), YC, 2.6), bev=0))
+        # finestre alte
+        for y in range(-4, 54, 8):
+            P.append(box('wframe', .12, 3.2, 1.3, steel, TR(sx * (X - .05), y + 2, 5.1), bev=0))
+            P.append(box('wglass', .05, 3.0, 1.1, win, TR(sx * (X - .12), y + 2, 5.1), bev=0))
+            P.append(box('wmull', .07, .06, 1.1, steel, TR(sx * (X - .14), y + 2, 5.1), bev=0))
+    # ---------- colonne in acciaio a H + capriate ----------
+    for y in range(0, 56, 8):
+        for sx in (-1, 1):
+            x = sx * (X - .7)
+            P.append(box('flange1', .35, .04, H, steel_l, TR(x, y - .17, H / 2), bev=0))
+            P.append(box('flange2', .35, .04, H, steel_l, TR(x, y + .17, H / 2), bev=0))
+            P.append(box('web', .04, .34, H, steel_l, TR(x, y, H / 2), bev=0))
+            P.append(box('base', .6, .6, .04, steel, TR(x, y, .02), bev=.005))
+            P.append(box('hazc', .4, .4, .9, hazm, TR(x, y, .45), bev=.01, uvfn=lambda co: (co.x * 2 + co.y * 2, co.z * 1.25)))
+        # capriata
+        zb, zt = H - 1.1, H - .15
+        P.append(box('chordB', 2 * X, .14, .16, steel, TR(0, y, zb), bev=0))
+        P.append(box('chordT', 2 * X, .14, .16, steel, TR(0, y, zt), bev=0))
+        n = 14
+        for i in range(n):
+            x0 = -X + 2 * X * i / n
+            x1 = -X + 2 * X * (i + 1) / n
+            za, zb2 = (zb, zt) if i % 2 == 0 else (zt, zb)
+            ln = math.hypot(x1 - x0, zb2 - za)
+            ang = math.atan2(zb2 - za, x1 - x0)
+            P.append(box('webd', ln, .08, .08, steel, TR((x0 + x1) / 2, y, (za + zb2) / 2) @ RY(-math.degrees(ang)), bev=0))
+    for x in (-7, -3.5, 0, 3.5, 7):
+        P.append(box('purlin', .12, L, .14, steel, TR(x, YC, H - .25), bev=0))
+    # ---------- lampade industriali sospese + strisce LED ----------
+    for y in range(4, 56, 8):
+        for x in (-5.5, 0, 5.5):
+            z = H - 2.2
+            P.append(box('cable', .015, .015, 1.2, steel, TR(x, y, z + .9), bev=0))
+            P.append(lathe('shade', [(.06, .35), (.1, .33), (.45, .02), (.47, 0), (.44, 0), (.08, .3), (.05, .32)], shade_m, seg=32, xf=TR(x, y, z)))
+            on = (x == 0) or (y % 16 == 4)
+            P.append(lathe('bulb', [(0, .05), (.16, .05), (.12, .2), (0, .22)], warm if on else shade_m, seg=20, xf=TR(x, y, z)))
+        P.append(box('led', 6, .12, .04, white, TR(0, y + 4, H - 1.0), bev=0))
+    # ---------- fondo: saracinesca, porta d'uscita, insegna ----------
+    for i in range(22):
+        P.append(box('slat', 8.2, .12, .22, steel_l, TR(-2, Y1 - .2, .2 + i * .23), bev=.01))
+    P.append(box('doorframeL', .3, .4, 5.3, steel, TR(-6.25, Y1 - .25, 2.65), bev=.02))
+    P.append(box('doorframeR', .3, .4, 5.3, steel, TR(2.25, Y1 - .25, 2.65), bev=.02))
+    P.append(box('doorbox', 8.8, .7, .7, steel, TR(-2, Y1 - .4, 5.4), bev=.03))
+    P.append(box('pdoor', 1.1, .08, 2.2, steel_l, TR(5.5, Y1 - .08, 1.1), bev=.02))
+    P.append(box('exit', .6, .06, .2, exitm, TR(5.5, Y1 - .12, 2.5), bev=.01))
+    P.append(box('logoback', 3.6, .08, 3.6, blackp, TR(6.8, Y1 - .1, 4.2), bev=.04))
+    s = 1.6
+    mk('Logo', [(6.8 - s, Y1 - .16, 4.2 - s), (6.8 + s, Y1 - .16, 4.2 - s), (6.8 + s, Y1 - .16, 4.2 + s), (6.8 - s, Y1 - .16, 4.2 + s)], [(0, 1, 2, 3)], logo,
+       uvs=[(0, 0), (1, 0), (1, 1), (0, 1)], sharp=0)
+    # ---------- arredo ----------
 
-    def chest(x, y, rz, nm):
-        p = [box('c', 2.0, .6, .95, paint, None, bev=.03), box('t', 2.0, .55, .5, paint, None, bev=.03)]
+    def chest(x, y, rz):
+        p = [box('c', 2.0, .6, .95, blackp, None, bev=.03), box('t', 2.0, .55, .5, blackp, None, bev=.03)]
         p[0].matrix_world = TR(x, y, .55) @ RZ(rz)
         p[1].matrix_world = TR(x, y, 1.28) @ RZ(rz) @ TR(0, .02, 0)
         for i in range(6):
             z = .2 + i * .14 if i < 5 else 1.2
-            g = box('gap', 1.9, .02, .012, darkm, None, bev=0)
+            g = box('gap', 1.9, .02, .012, steel, None, bev=0)
             g.matrix_world = TR(x, y, z) @ RZ(rz) @ TR(0, -.305, 0)
             h = box('h', 1.2, .025, .02, chrome, None, bev=0)
             h.matrix_world = TR(x, y, z + .06) @ RZ(rz) @ TR(0, -.32, 0)
             p += [g, h]
-        for sx in (-.85, .85):
-            w = lathe('wheel', [(0, 0), (.05, 0), (.05, .04), (0, .04)], rubber, seg=16)
-            w.matrix_world = TR(x, y, .05) @ RZ(rz) @ TR(sx, 0, 0) @ RX(90)
-            p.append(w)
-        join(p, nm)
-    chest(X - .45, 5, -90, 'Chest1')
-    chest(X - .45, 7.3, -90, 'Chest2')
-    # gomme impilate e fusti
-    tires = []
-    for k, (x, y) in enumerate(((-9.2, 14), (-9.2, 14.8), (-8.5, 14.4))):
-        for i in range(4 if k < 2 else 2):
-            tires.append(lathe('tire', [(.22, .02), (.26, 0), (.32, 0), (.345, .03), (.35, .12), (.345, .21), (.32, .24), (.26, .24), (.22, .22), (.22, .02)],
-                               rubber, seg=48, rip=(40, .012), xf=TR(x, y, i * .245)))
-    join(tires, 'Tires')
-    drums = []
-    for x, y in ((9.2, 20), (9.2, 20.7), (8.6, 20.35)):
-        drums.append(lathe('drum', [(0, 0), (.29, 0), (.3, .02), (.3, .3), (.315, .31), (.3, .32), (.3, .6), (.315, .61), (.3, .62), (.3, .88), (.29, .9), (0, .9)],
-                           bluep, seg=40, xf=TR(x, y, 0)))
-    join(drums, 'Drums')
-    # ponte sollevatore a due colonne
-    lift = []
+        return p
+    P += chest(X - .9, 5, -90) + chest(X - .9, 7.3, -90) + chest(-X + .9, 30, 90)
+
+    def tire(x, y, z, rot=None):
+        xf = TR(x, y, z) @ (rot or Matrix())
+        return lathe('tire', [(.22, .02), (.26, 0), (.32, 0), (.345, .03), (.35, .12), (.345, .21), (.32, .24), (.26, .24), (.22, .22), (.22, .02)],
+                     rubber, seg=40, rip=(36, .012), xf=xf)
+    for k, (x, y) in enumerate(((-X + .8, 14), (-X + .8, 14.8), (-X + 1.5, 14.4), (X - .8, 38), (X - .8, 38.8))):
+        for i in range(4 if k != 2 else 2):
+            P.append(tire(x, y, i * .245))
+    # scaffali con gomme e scatoloni
+
+    def rack(x, y, rz, tires=False):
+        p = []
+        for sxx in (-1.4, 1.4):
+            for syy in (-.35, .35):
+                o = box('up', .07, .07, 3, bluep, None, bev=0); o.matrix_world = TR(x, y, 1.5) @ RZ(rz) @ TR(sxx, syy, 0); p.append(o)
+        for z in (.3, 1.2, 2.1, 2.95):
+            o = box('sh', 2.9, .8, .05, steel_l, None, bev=0); o.matrix_world = TR(x, y, z) @ RZ(rz); p.append(o)
+            if z < 2.9:
+                if tires:
+                    for i in range(4):
+                        t = tire(0, 0, 0); t.matrix_world = TR(x, y, z + .37) @ RZ(rz) @ TR(-1.05 + i * .7, 0, 0) @ RX(90) @ TR(0, 0, -.12); p.append(t)
+                else:
+                    import random
+                    random.seed(int(x * 10 + y + z * 3))
+                    cx = -1.3
+                    while cx < 1.2:
+                        w = random.uniform(.35, .7); hh = random.uniform(.3, .75)
+                        o = box('box', w, random.uniform(.45, .7), hh, card, None, bev=.01)
+                        o.matrix_world = TR(x, y, z + .025 + hh / 2) @ RZ(rz) @ TR(cx + w / 2, 0, 0) @ RZ(random.uniform(-6, 6))
+                        p.append(o); cx += w + .05
+        return p
+    P += rack(-X + .7, 22, 90, True) + rack(-X + .7, 26, 90) + rack(X - .7, 46, -90) + rack(X - .7, 50, -90, True)
+    # banco con pannello forato
+    P += [box('wbtop', 3.2, .8, .07, wood, TR(-6.2, Y1 - 1.2, .95), bev=.01), box('wbcab', 3.1, .7, .85, blackp, TR(-6.2, Y1 - 1.2, .45), bev=.02),
+          box('peg', 3.2, .05, 1.3, peg, TR(-6.2, Y1 - .3, 1.75), bev=0), box('vise', .2, .25, .18, bluep, TR(-7.4, Y1 - 1.3, 1.08), bev=.02)]
+    for i in range(7):
+        P.append(box('tool', .05, .05, .35 + (i % 3) * .1, chrome, TR(-7.5 + i * .42, Y1 - .36, 1.8), bev=0))
+    # auto coperte dal telo
+
+    def covered_car(x, y, rz):
+        p = []
+        b1 = box('cbody', 4.5, 1.9, .9, cover, None, bev=.42, segs=6); b1.matrix_world = TR(x, y, .72) @ RZ(rz)
+        b2 = box('ccab', 2.3, 1.6, .7, cover, None, bev=.33, segs=6); b2.matrix_world = TR(x, y, 1.25) @ RZ(rz) @ TR(-.25, 0, 0)
+        p += [b1, b2]
+        for wx in (-1.35, 1.35):
+            for wy in (-.82, .82):
+                w = lathe('cw', [(0, -.12), (.34, -.12), (.34, .12), (0, .12)], rubber, seg=24)
+                w.matrix_world = TR(x, y, .34) @ RZ(rz) @ TR(wx, wy, 0) @ RX(90)
+                p.append(w)
+        return p
+    P += covered_car(-6, 18, 8) + covered_car(6.2, 34, -6) + covered_car(-5.6, 44, 2)
+    # compressore, fusti, estintori, coni, crick
+    P += [lathe('tank', [(0, -.9), (.3, -.9), (.36, -.85), (.38, -.7), (.38, .7), (.36, .85), (.3, .9), (0, .9)], red, seg=32, xf=TR(X - 1, 26, .5) @ RX(90)),
+          box('motor', .4, .5, .4, blackp, TR(X - 1, 25.6, 1.05), bev=.04)]
+    for x, y in ((X - .7, 20), (X - .7, 20.7), (X - 1.3, 20.35)):
+        P.append(lathe('drum', [(0, 0), (.29, 0), (.3, .02), (.3, .3), (.315, .31), (.3, .32), (.3, .6), (.315, .61), (.3, .62), (.3, .88), (.29, .9), (0, .9)],
+                       bluep, seg=32, xf=TR(x, y, 0)))
+    for y in (8, 24, 40):
+        for sx in (-1, 1):
+            P.append(lathe('ext', [(0, 0), (.09, 0), (.1, .05), (.1, .55), (.07, .62), (.03, .66), (0, .66)], red, seg=20, xf=TR(sx * (X - .5), y - .5, 1.0)))
+    for x, y in ((-2.5, 12), (-2.1, 12.6), (3, 28)):
+        P.append(lathe('cone', [(0, 0), (.22, 0), (.22, .03), (.16, .05), (.03, .6), (0, .6)], orange, seg=24, xf=TR(x, y, 0)))
+    P += [box('jack', .35, 1.0, .18, red, TR(2.5, 9, .12), bev=.03), box('jackh', .04, 1.1, .04, steel, TR(2.5, 9.9, .5) @ RX(30), bev=0)]
+    # ponte sollevatore
     for x in (-8.0, -4.6):
-        lift.append(box('post', .35, .45, 3.6, bluep, TR(x, 16, 1.8), bev=.02))
-        lift.append(box('foot', .7, .8, .05, steel, TR(x, 16, .025), bev=.01))
-        for sy in (-1, 1):
-            arm = box('arm', 1.2, .12, .1, steel, None, bev=.01)
-            arm.matrix_world = TR(x, 16, .35) @ RZ(sy * 35 + (0 if x < -6 else 180)) @ TR(.6, 0, 0)
-            lift.append(arm)
-    lift.append(box('beamTop', 3.8, .25, .25, bluep, TR(-6.3, 16, 3.65), bev=.02))
-    join(lift, 'Lift')
-    # strisce a terra della piazzola
-    join([box('l1', .1, 9, .006, lines, TR(-3.4, 3, .003), bev=0), box('l2', .1, 9, .006, lines, TR(3.4, 3, .003), bev=0),
-          box('l3', 6.9, .1, .006, lines, TR(0, 7.5, .003), bev=0)], 'FloorLines')
-    # insegna con il logo dell'Agenzia sulla parete di fondo
-    s = 1.5
-    mk('Logo', [(6.4 - s, Y1 - .2, 2.4 - s), (6.4 + s, Y1 - .2, 2.4 - s), (6.4 + s, Y1 - .2, 2.4 + s), (6.4 - s, Y1 - .2, 2.4 + s)], [(0, 1, 2, 3)], logo,
-       uvs=[(0, 0), (1, 0), (1, 1), (0, 1)], sharp=0)
+        P += [box('post', .35, .45, 3.6, bluep, TR(x, 30, 1.8), bev=.02), box('foot', .7, .8, .05, steel, TR(x, 30, .025), bev=.01)]
+    P.append(box('beamTop', 3.8, .25, .25, bluep, TR(-6.3, 30, 3.65), bev=.02))
+    # segnaletica a terra + scritta dipinta
+    for y0 in (-6, 20, 40):
+        P += [box('l1', .1, 7, .006, lines, TR(-3.4, y0 + 3.5, .003), bev=0), box('l2', .1, 7, .006, lines, TR(3.4, y0 + 3.5, .003), bev=0)]
+    for sx in (-1, 1):
+        P.append(box('walk', .12, L, .006, yel, TR(sx * 8.6, YC, .003), bev=0))
+    P.append(text_mesh('floortext', "L'AGENZIA", 1.6, .002, lines, TR(0, 15, .004), font))
+
+    # unisci per materiale
+    bymat = {}
+    for o in P:
+        o = apply_mods(o)
+        key = o.data.materials[0].name if o.data.materials else 'none'
+        bymat.setdefault(key, []).append(o)
+    for k, objs in bymat.items():
+        join(objs, 'G_' + k.replace('G_', ''))
+    print('MATERIALI GARAGE', len(bymat))
     export('garage.glb')
     if PREV:
-        preview('garage', (0, -7.5, 2.6), (0, 14, 1.4), 24)
+        preview('garage', (0, -7.5, 2.6), (0, 14, 1.6), 22)
 
 
 def preview(name, cam, tgt, lens):

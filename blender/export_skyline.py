@@ -6,7 +6,7 @@ Opzioni dopo "--":  --preview=CARTELLA  (render di controllo)
 
 - toglie luci e piano d'ombra
 - applica i modificatori (suddivisione ridotta per alleggerire)
-- tiene solo la meta' posteriore dell'auto (x > XCUT), cioe' quella inquadrata nel sito
+- tiene l'auto intera (XCUT permette di tagliarla)
 - riduce i poligoni (Decimate) e le texture (max 1024 px)
 - aggiunge i punti "Exhaust" / "ExhaustDir" da cui escono le fiamme
 - esporta GLB compresso Draco
@@ -18,7 +18,7 @@ ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.normpath(os.path.join(HERE, '..', 'models', 'skyline.glb'))
 PREV = next((a.split('=', 1)[1] for a in ARGS if a.startswith('--preview=')), None)
-XCUT = -0.35                       # tutto cio' che sta davanti a questa x viene tolto
+XCUT = -99                         # auto intera (mettere es. -0.35 per tenere solo il posteriore)
 BOX = ((-3.5, 3.5), (-1.6, 1.6), (-0.2, 2.1))   # elimina geometria "vagante" fuori dall'auto
 BIG = {'Front side kit', 'Chassi', 'hood', 'Glass connecting rubber', 'Tyre connector'}
 
@@ -59,7 +59,7 @@ for o in meshes:
         bpy.data.objects.remove(o, do_unlink=True)
         continue
     n = len(me.polygons)
-    budget = 22000 if o.name.split('.')[0] in BIG else 3500
+    budget = 18000 if o.name.split('.')[0] in BIG else 1400
     if n > budget:
         d = o.modifiers.new('dec', 'DECIMATE')
         d.ratio = max(.04, budget / n)
@@ -78,7 +78,12 @@ print('POLIGONI prima', total_before, 'dopo', total_after)
 for e in [o for o in bpy.data.objects if o.type == 'EMPTY']:
     bpy.data.objects.remove(e, do_unlink=True)
 
-# 3) texture leggere
+# 3) texture leggere; le immagini mancanti nel .blend (0x0 px) vengono scollegate, altrimenti il GLB e' invalido
+for m in bpy.data.materials:
+    if m.node_tree:
+        for n in list(m.node_tree.nodes):
+            if n.type == 'TEX_IMAGE' and (not n.image or n.image.size[0] == 0):
+                m.node_tree.nodes.remove(n)
 for img in bpy.data.images:
     try:
         if img.size[0] > 1024:

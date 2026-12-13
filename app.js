@@ -441,15 +441,13 @@ async function loadScene() {
 const timeout = ms => new Promise(r => setTimeout(r, ms));
 
 /* ---------- intro: l'interfaccia si avvia e fa apparire il logo ----------
-   barra a segmenti e percentuale seguono il vero caricamento dei modelli 3D */
-const leds = $('#preLeds');
-leds.innerHTML = Array.from({ length: 12 }, (_, i) => `<b class="${i > 9 ? 'w' : ''}"></b>`).join('');
-const ledEls = [...leds.children];
+   l'anello segue il vero caricamento dei modelli 3D; le animazioni sono in CSS
+   (girano sulla scheda video: restano fluide anche mentre il computer carica) */
+const preEl = $('#pre'), ringFg = $('#ringFg'), RING = 2 * Math.PI * 104;
 let preMsg = '';
 function drawPre() {
   $('#preRpm').textContent = Math.round(pre.p * 100);
-  const n = Math.round(pre.p * 12);
-  ledEls.forEach((b, i) => b.classList.toggle('on', i < n));
+  ringFg.style.strokeDashoffset = (RING * (1 - pre.p)).toFixed(1);
   const msg = pre.p < .3 ? 'Avvio sistema' : pre.p < .85 ? 'Caricamento modelli 3D' : 'Sincronizzazione';
   if (msg !== preMsg) { preMsg = msg; scramble($('#preT'), msg, .5); }
 }
@@ -459,37 +457,23 @@ function bootLog(txt, st = '', cls = '') {
   p.innerHTML = `<span></span>${st ? ` <b class="${cls || 'ok'}">${st}</b>` : ''}`;
   $('#bootLog').appendChild(p);
   scramble(p.firstChild, txt, .45);
-  if (ANIM) G.from(p, { opacity: 0, x: -10, duration: .3, ease: 'power2.out' });
+  p.animate && p.animate([{ opacity: 0, transform: 'translateX(-10px)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: 'ease-out' });
   return p;
 }
 
 async function boot() {
-  const ready = Promise.race([loadScene(), timeout(9000)]);
+  const ready = Promise.race([loadScene(), timeout(12000)]);
   if (!ANIM) {
     await ready;
-    $('#pre').remove(); document.body.classList.remove('loading');
+    preEl.remove(); document.body.classList.remove('loading');
     placePill(); placeRole(false);
     setupStatic();
     return;
   }
   G.registerPlugin(ScrollTrigger, SplitText, MotionPathPlugin);
   ScrollTrigger.config({ ignoreMobileResize: true });
-  G.ticker.lagSmoothing(0);          // l'intro resta in tempo anche se il caricamento rallenta i frame
-  const frame = $('#bootFrame'), box = () => ({ w: Math.min(560, innerWidth * .86), h: Math.min(470, innerHeight * .72) });
-  const c = $('#bootC'), logo = $('.boot-logo', c);
-  // 1) un punto si allunga in una linea, la linea si apre in una cornice; 2) il logo si "accende" dalla scansione
-  G.timeline({ defaults: { ease: 'expo.inOut' } })
-    .set(frame, { width: 2, height: 2 })
-    .to('.boot-line', { scaleX: 1, opacity: 1, duration: .7, ease: 'expo.out' }, .1)
-    .to(frame, { width: () => box().w, duration: .7 }, .1)
-    .to(frame, { height: () => box().h, duration: .8 }, .6)
-    .to('.boot-line', { opacity: 0, duration: .5 }, 1.0)
-    .to(c.children, { opacity: 1, duration: .01 }, .75)
-    .fromTo(logo, { clipPath: 'inset(50% 0% 50% 0%)', filter: 'blur(14px) brightness(2.2)', scale: .92 }, { clipPath: 'inset(0% 0% 0% 0%)', filter: 'blur(0px) brightness(1)', scale: 1, duration: 1.1 }, .75)
-    .fromTo('.boot-sheen', { xPercent: -60 }, { xPercent: 60, duration: 1.4, ease: 'power2.inOut' }, 1.3)
-    .fromTo('.boot-name', { clipPath: 'inset(0% 100% 0% 0%)', x: -20 }, { clipPath: 'inset(0% 0% 0% 0%)', x: 0, duration: .9, ease: 'expo.out' }, 1.25)
-    .fromTo(['#preLeds', '.pre-rpm'], { y: 12, opacity: 0 }, { y: 0, opacity: 1, duration: .6, stagger: .08, ease: 'power3.out' }, 1.45)
-    .to('#bootLog', { opacity: 1, duration: .3 }, .3);
+  G.ticker.lagSmoothing(0);
+  requestAnimationFrame(() => requestAnimationFrame(() => preEl.classList.add('on')));
   bootLog("> AGENZIA OS // V2.0", 'BOOT', 'hi');
   setTimeout(() => bootLog('> avvio interfaccia ..........', 'OK'), 420);
   let modelLine = null;
@@ -498,27 +482,24 @@ async function boot() {
     pre.p += (Math.max(pre.target * .97, Math.min(pre.p + .004, .3)) - pre.p) * .12; drawPre();
     if (modelLine) modelLine.lastChild.textContent = Math.round(pre.p * 100) + '%';
   };
-  G.ticker.add(tick);
-  await Promise.all([ready, document.fonts ? document.fonts.ready : null, timeout(3200)]);
-  G.ticker.remove(tick);
-  await G.to(pre, { p: 1, duration: .35, ease: 'power1.in', onUpdate: () => { drawPre(); if (modelLine) modelLine.lastChild.textContent = Math.round(pre.p * 100) + '%'; } });
+  const iv = setInterval(tick, 50);
+  await Promise.all([ready, document.fonts ? document.fonts.ready : null, timeout(2600)]);
+  clearInterval(iv);
+  pre.p = 1; drawPre();
   if (modelLine) { modelLine.lastChild.textContent = 'OK'; modelLine.lastChild.className = 'ok'; }
   bootLog('> sincronizzazione telemetria .', 'OK');
-  leds.classList.add('flash');
-  await timeout(380);
-  bootLog('> benvenuto ne L\'Agenzia', '', '');
-
+  preEl.classList.add('ready');
+  // il sito si prepara dietro all'intro (lavoro pesante fatto adesso, non durante lo scroll)
   placePill(); placeRole(false);
   setupLenis();
   setupMotion();
-  // 3) la cornice si allarga fino agli angoli dell'interfaccia del sito e il buio si dissolve
-  G.timeline({ onComplete: () => $('#pre').remove() })
-    .to(c, { scale: 1.06, opacity: 0, filter: 'blur(8px)', duration: .6, ease: 'power2.in' }, 0)
-    .to('#bootLog', { opacity: 0, duration: .3 }, 0)
-    .to(frame, { width: innerWidth - 28, height: innerHeight - 28, duration: .9, ease: 'expo.inOut' }, .15)
-    .to('#pre', { backgroundColor: 'rgba(0,0,0,0)', duration: .8, ease: 'power2.inOut' }, .55)
-    .to('#pre', { opacity: 0, duration: .35 }, 1.0);
-  setTimeout(() => { document.body.classList.remove('loading'); intro(); }, 550);
+  await timeout(500);
+  bootLog('> benvenuto ne L\'Agenzia', '', '');
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  // uscita: l'anello si allarga oltre lo schermo e il nero si dissolve
+  preEl.classList.add('out');
+  setTimeout(() => { document.body.classList.remove('loading'); intro(); }, 380);
+  setTimeout(() => preEl.remove(), 1700);
 }
 
 function setupStatic() {
@@ -655,6 +636,7 @@ function setupMotion() {
   const qOut = ScrollTrigger.create({ trigger: '#crewZone', start: 'top bottom', end: 'top 25%' });
   G.ticker.add(() => {
     S.q = -1 + qIn.progress + (n - 1) * shopST.progress + qOut.progress;
+    S.page = Math.min(1, Math.max(0, scrollY / Math.max(1, ScrollTrigger.maxScroll(window))));   // l'officina scorre con la pagina
     if (S.q < -.5) setSection('SEZ.A/00', 'Performance division');
     else if (S.q < 3.5) { const i = Math.max(0, Math.min(3, Math.round(S.q))); setSection(`SEZ.B/${pad2(i + 1)}`, P[i].name); }
     else setSection('SEZ.C/05', 'Reclutamento');

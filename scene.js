@@ -14,7 +14,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { Reflector } from 'three/addons/objects/Reflector.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { makeCar } from './car.js';
 
 /* stato condiviso: app.js lo anima con GSAP */
@@ -25,6 +25,7 @@ export const S = {
   warp: 0,        // velocità dallo scroll (0..1)
   boost: 0,       // spinta "a comando"
   mode: 0,        // 0 = blu (rintracciabili), 1 = fuoco (non rintracciabili)
+  page: 0,        // avanzamento della pagina (0..1): l'officina scorre
   mx: 0, my: 0,   // mouse normalizzato (-1..1)
 };
 
@@ -208,7 +209,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x000000);
-  scene.fog = new THREE.Fog(0x020306, 18, 72);
+  scene.fog = new THREE.Fog(0x04060b, 20, 100);
 
   const camera = new THREE.PerspectiveCamera(38, 1, .1, 200);
   camera.position.set(0, 0, 9);
@@ -226,15 +227,17 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   const spot = new THREE.SpotLight(0xdfe8ff, 160, 40, .4, .9, 2);
   spot.position.set(3, 9, -4); spot.target.position.set(3, -6, -2); scene.add(spot, spot.target);
 
-  /* ---------- caricamento modelli ---------- */
-  const loader = new GLTFLoader();
-  const files = ['nos', 'turbo', 'chip', 'garage'], prog = files.map(() => 0);
-  const load = (n, i) => loader.loadAsync(`models/${n}.glb`, e => { if (e.total) { prog[i] = e.loaded / e.total; onProgress(prog.reduce((a, b) => a + b) / files.length); } });
-  const [gN, gT, gC, gG] = await Promise.all(files.map(load));
-  onProgress(1);
-
-  /* ---------- garage in penombra (1 m = 2 unità, pavimento a y = -6) ---------- */
+  /* ---------- caricamento modelli (compressi Draco) ---------- */
+  const draco = new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/libs/draco/gltf/');
+  const loader = new GLTFLoader().setDRACOLoader(draco);
   const FLOOR = -6;
+  // la Skyline del configuratore parte subito in parallelo (non blocca l'intro)
+  const car = makeCar({ scene, camera, renderer, loader, floorY: FLOOR, small: small() });
+  const files = ['nos', 'turbo', 'chip', 'garage'], prog = files.map(() => 0);
+  const load = (n, i) => loader.loadAsync(`models/${n}.glb`, e => { if (e.total) { prog[i] = e.loaded / e.total; onProgress(prog.reduce((a, b) => a + b) / files.length * .9); } });
+  const [gN, gT, gC, gG] = await Promise.all(files.map(load));
+
+  /* ---------- officina in penombra (1 m = 2 unità, pavimento a y = -6) ---------- */
   const garage = gG.scene;
   garage.scale.setScalar(2); garage.position.y = FLOOR;
   scene.add(garage);
@@ -244,25 +247,64 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   garage.traverse(o => {
     if (!o.isMesh) return;
     const m = o.material; gm[m.name] = m;
-    m.envMapIntensity = .22;
+    o.matrixAutoUpdate = false; o.updateMatrix();
   });
   if (gm.G_Logo) Object.assign(gm.G_Logo, { map: logoTex, emissiveMap: logoTex, alphaTest: .35, transparent: true, emissiveIntensity: 1.6 }), gm.G_Logo.emissive.set(0xffffff), gm.G_Logo.needsUpdate = true;
-  if (gm.G_LuceBianca) gm.G_LuceBianca.emissiveIntensity = .32;   // plafoniere morbide: niente abbagliamento
+  if (gm.G_LuceBianca) gm.G_LuceBianca.emissiveIntensity = .35;
+  if (gm.G_LuceCalda) gm.G_LuceCalda.emissiveIntensity = .9;
   const neonM = gm.G_NeonBlu;
   if (neonM) neonM.emissiveIntensity = .55;
   const floorM = gm.G_Pavimento;
-  // pavimento lucido: uno specchio sotto al cemento semitrasparente
-  if (floorM && !small()) {
-    const refl = new Reflector(new THREE.PlaneGeometry(40, 80), { textureWidth: innerWidth * .4, textureHeight: innerHeight * .4, color: 0x3a3f4a });
-    refl.rotation.x = -Math.PI / 2; refl.position.set(0, FLOOR - .02, -24);
-    garage.parent.add(refl); garage.userData.refl = refl;
-    floorM.transparent = true; floorM.opacity = .84; floorM.depthWrite = true;
-    floorM.map && (floorM.map.wrapS = floorM.map.wrapT = THREE.RepeatWrapping);
-  }
-  if (floorM && floorM.map) { floorM.map.wrapS = floorM.map.wrapT = THREE.RepeatWrapping; floorM.map.needsUpdate = true; }
+  if (floorM && floorM.map) { floorM.map.wrapS = floorM.map.wrapT = THREE.RepeatWrapping; floorM.map.anisotropy = 8; floorM.map.needsUpdate = true; }
+  if (floorM && floorM.roughnessMap) { floorM.roughnessMap.wrapS = floorM.roughnessMap.wrapT = THREE.RepeatWrapping; floorM.roughnessMap.needsUpdate = true; }
 
-  // Skyline del configuratore Antilag (si carica in background)
-  const car = makeCar({ scene, camera, renderer, floorY: FLOOR, small: small() });
+  // fumo bianco leggero sospeso nell'officina + coni di luce sotto le lampade
+  const hazeTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 256;
+    const x = c.getContext('2d');
+    for (let i = 0; i < 60; i++) {
+      const a = Math.random() * 6.28, d = Math.random() * 70, px = 128 + Math.cos(a) * d, py = 128 + Math.sin(a) * d, r = 30 + Math.random() * 60;
+      const g = x.createRadialGradient(px, py, 0, px, py, r);
+      g.addColorStop(0, 'rgba(255,255,255,.12)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+    }
+    return new THREE.CanvasTexture(c);
+  })();
+  const hazeM = new THREE.SpriteMaterial({ map: hazeTex, color: 0xdfe6f2, transparent: true, opacity: .05, depthWrite: false, fog: true });
+  const haze = [];
+  for (let i = 0; i < (small() ? 14 : 26); i++) {
+    const s = new THREE.Sprite(hazeM);
+    s.position.set(rand(-9, 9), rand(.4, 3.2), rand(-6, 54));
+    s.scale.setScalar(rand(5, 9));
+    s.userData.v = rand(.05, .14); s.userData.ph = rand(0, 6.28);
+    garage.add(s); haze.push(s);
+  }
+  const shaftTex = (() => {
+    const c = document.createElement('canvas'); c.width = 4; c.height = 128;
+    const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 128);
+    g.addColorStop(0, 'rgba(255,240,220,.0)'); g.addColorStop(.12, 'rgba(255,240,220,.9)'); g.addColorStop(1, 'rgba(255,240,220,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 4, 128);
+    return new THREE.CanvasTexture(c);
+  })();
+  const shaftM = new THREE.MeshBasicMaterial({ map: shaftTex, color: 0xffe2bf, transparent: true, opacity: .006, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.FrontSide, fog: true });
+  const shaftG = new THREE.ConeGeometry(1.5, 4.6, 24, 1, true); shaftG.translate(0, -2.3, 0);
+  for (let y = 4; y < 56; y += 8) for (const x of [-5.5, 0, 5.5]) {
+    if (!(x === 0 || y % 16 === 4)) continue;
+    const m = new THREE.Mesh(shaftG, shaftM);
+    m.position.set(x, 4.8, -y); garage.add(m);       // coordinate locali glTF del garage (z = -y Blender)
+  }
+
+  // riflessi "cotti" una volta sola (niente specchio ricalcolato a ogni fotogramma)
+  const cubeRT = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
+  const cubeCam = new THREE.CubeCamera(.1, 200, cubeRT);
+  cubeCam.position.set(0, FLOOR + 3, -14);
+  scene.add(cubeCam);
+  const bakeGarageEnv = () => {
+    const prevEnv = scene.environment; scene.environment = null;
+    cubeCam.update(renderer, scene);
+    scene.environment = prevEnv;
+    for (const m of Object.values(gm)) { m.envMap = cubeRT.texture; m.envMapIntensity = m === floorM ? 1.25 : .5; m.needsUpdate = true; }
+  };
 
   const mats = {};
   const prep = (root) => root.traverse(o => {
@@ -306,19 +348,30 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   chipLogoTex.repeat.set(.72, .72); chipLogoTex.offset.set(.14, .14);
   if (cl) { Object.assign(cl, { map: chipLogoTex, emissiveMap: chipLogoTex, alphaTest: .35, transparent: true, emissiveIntensity: .45, roughness: .3 }); cl.color.set(0xffffff); cl.emissive.set(0xffffff); cl.needsUpdate = true; }
   const chipGlow = mats.ChipGlow;
-  const glowTex = chipGlow && (chipGlow.emissiveMap || chipGlow.map);
+  // LED del chip: blu intenso -> blu chiaro (al posto del rosa/viola)
+  const glowTex = (() => {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 4;
+    const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 256, 0);
+    [[0, '#0f2cff'], [.3, '#1f5bff'], [.55, '#4aa6ff'], [.8, '#8fdcff'], [1, '#0f2cff']].forEach(([o, col]) => g.addColorStop(o, col));
+    x.fillStyle = g; x.fillRect(0, 0, 256, 4);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.flipY = false;
+    return t;
+  })();
   if (chipGlow) {
-    if (!chipGlow.emissiveMap) chipGlow.emissiveMap = glowTex;
-    glowTex.wrapS = THREE.RepeatWrapping; glowTex.needsUpdate = true;
+    chipGlow.map = glowTex; chipGlow.emissiveMap = glowTex;
     chipGlow.emissive.set(0xffffff); chipGlow.emissiveIntensity = 2; chipGlow.toneMapped = false; chipGlow.needsUpdate = true;
   }
-  const paint = mats.VernicePerlata;
 
   // pezzi del turbo per montaggio e vista esplosa (offset in coordinate glTF: x, z_blender, -y_blender)
   const B = (x, y, z) => new THREE.Vector3(x, z, -y);
-  const OFF = { CompWheel: B(0, 0, 2.7), CompHousing: B(0, 0, 1.65), Backplate: B(0, 0, .8), CHRA: B(0, 0, 0), TurbineHousing: B(0, 0, -1.2), TurbineWheel: B(0, 0, -2.4), Downpipe: B(.9, 0, -2.7), Actuator: B(-1.5, 1.2, -.2) };
-  const tParts = Object.entries(OFF).map(([n, off], d) => ({ o: byName(gT, n), off, d })).filter(p => p.o);
-  const compWheel = byName(gT, 'CompWheel'), turbWheel = byName(gT, 'TurbineWheel');
+  const OFF = [
+    ['CompNut', B(0, 0, 4.7), 0], ['CompWheel', B(0, 0, 3.8), .25], ['IntakeCover', B(0, .15, 2.85), -.12], ['CompBolts', B(0, 0, 2.15), 0],
+    ['CompVolute', B(0, -.1, 1.45), .08], ['Backplate', B(0, 0, .75), 0], ['Seal', B(0, 0, .3), 0], ['CHRA', B(0, 0, 0), 0],
+    ['OilLines', B(0, 1.4, .25), .2], ['HeatShield', B(0, 0, -.8), 0], ['TurbineHousing', B(0, -.15, -1.7), -.1], ['VBand', B(.2, .4, -2.5), .3],
+    ['Downpipe', B(1.1, -.2, -3.3), .15], ['TurbineShaft', B(0, 0, -4.6), 0], ['Actuator', B(-1.8, 1.6, -.2), -.25],
+  ];
+  const tParts = OFF.map(([n, off, rot], d) => ({ o: byName(gT, n), off, rot, d })).filter(p => p.o);
+  const compWheel = byName(gT, 'CompWheel'), compNut = byName(gT, 'CompNut'), turbWheel = byName(gT, 'TurbineShaft');
   const em = { exhaust: byName(gT, 'Exhaust'), exhaustDir: byName(gT, 'ExhaustDir'), purge: byName(gN, 'Purge'), purgeDir: byName(gN, 'PurgeDir') };
 
   /* ---------- particelle: fiammate antilag + spurgo NOS ---------- */
@@ -434,7 +487,6 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     const off = 1 - clamp01(car.mix * 3);
     rim.intensity = 60 * off; under.intensity = 25 * off; spot.intensity = 160 * off;
     dMat.color.copy(glowC);
-    if (paint) paint.color.copy(COL.paintB).lerp(COL.paintR, S.mode);
     const wantEnv = S.mode > .5 ? 1 : 0;
     if (wantEnv !== envI) { envI = wantEnv; scene.environment = envs[envI]; }
 
@@ -453,9 +505,10 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
       o.scale.setScalar(Math.max(.001, c.s * o.userData.unit * hideK));
       o.visible = !(t.hid && c.s < .06) && hideK > .02;
     }
-    // garage: scorrendo avanzi lentamente al suo interno; la luce segue il prodotto
-    garage.position.z += ((qs + 1) * 1.1 - garage.position.z) * k;
-    if (garage.userData.refl) garage.userData.refl.position.z = -24 + garage.position.z;
+    // officina: la camera la percorre man mano che si scorre la pagina; la luce segue il prodotto
+    garage.position.z += ((S.page || 0) * 78 - garage.position.z) * (1 - Math.exp(-dt * 4));
+    for (const s of haze) { s.position.x += Math.sin(time * .07 + s.userData.ph) * dt * s.userData.v; s.position.y += Math.cos(time * .05 + s.userData.ph) * dt * .03; }
+    hazeM.rotation += dt * .006;
     const spx = qs < -.5 ? an.turbo['-1'].x : an.sx;
     spot.position.x += (spx - spot.position.x) * k; spot.target.position.x = spot.position.x;
     if (neonM) neonM.emissive.copy(accent);
@@ -470,12 +523,14 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     for (const p of tParts) {
       const e = easeInOut(clamp01(E * 1.35 - (p.d / nP) * .35));
       p.o.position.copy(p.off).multiplyScalar(e * spread);
+      p.o.rotation.x = p.rot * e * spread; p.o.rotation.z = p.rot * .5 * e * spread;
     }
     const spin = dt * (reduced ? .8 : 4 + wSm * 50);
     if (compWheel) compWheel.rotation.y += spin;
+    if (compNut) compNut.rotation.y += spin;
     if (turbWheel) turbWheel.rotation.y -= spin;
     const ct = cur.turbo;
-    if (ex > 0) { turbo.scale.multiplyScalar(1 - ex * .22); turbo.position.x += ex * .6; }
+    if (ex > 0) { turbo.scale.multiplyScalar(1 - ex * .34); turbo.position.x += ex * .4; }
     turbo.rotation.y = ct.ry + mx * .35 - ex * .9 + idle;
     turbo.rotation.x = ct.rx - my * .2 + ex * .3;
     turbo.rotation.z = ex * .2;
@@ -548,7 +603,24 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
 
     bloom.strength = .3 + wSm * .1;
     composer.render(dt);
+    adapt(dt);
   }
+
+  // risoluzione adattiva: se il computer fatica abbassa un po' i pixel, se e' veloce li rialza
+  const maxPR = Math.min(devicePixelRatio || 1, 1.5);
+  let pr = maxPR, slowT = 0, fastT = 0;
+  function adapt(dt) {
+    if (dt > 1 / 42) { slowT += dt; fastT = 0; } else if (dt < 1 / 57) { fastT += dt; slowT = 0; } else { slowT = fastT = 0; }
+    let np = pr;
+    if (slowT > 1.2) { np = Math.max(.7, pr - .15); slowT = 0; }
+    else if (fastT > 4 && pr < maxPR) { np = Math.min(maxPR, pr + .1); fastT = 0; }
+    if (np !== pr) { pr = np; renderer.setPixelRatio(pr); composer.setPixelRatio(pr); resize(); }
+  }
+
+  // riflessi dell'officina e shader pronti PRIMA di mostrare il sito: niente scatti dopo
+  bakeGarageEnv();
+  try { await Promise.race([renderer.compileAsync(scene, camera), new Promise(r => setTimeout(r, 5000))]); } catch (e) { renderer.compile(scene, camera); }
+  onProgress(1);
   renderer.setAnimationLoop(frame);
 
   return {

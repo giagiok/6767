@@ -132,17 +132,21 @@ void main() {
 
 /* colori fiamma: nucleo, corpo, coda (Originale = come nel video: nucleo blu/viola, corpo arancio/rosa) */
 function flameColors(hex) {
-  if (!hex) return { core: new THREE.Color('#6d5bff'), mid: new THREE.Color('#ff7a2a'), end: new THREE.Color('#ff2f6e') };
+  // "Originale": invariato (nucleo blu/viola, corpo arancio, coda rosa)
+  if (!hex) return { orig: true, core: new THREE.Color('#6d5bff'), mid: new THREE.Color('#ff7a2a'), end: new THREE.Color('#ff2f6e') };
+  // altri colori: tinte piene e marcate, senza velo bianco
   const m = new THREE.Color(hex);
   const hsl = {}; m.getHSL(hsl);
+  const grey = hsl.s < .1;                                   // "Bianco"
   return {
-    core: new THREE.Color().setHSL((hsl.h + .62) % 1, .8, .62).lerp(new THREE.Color('#ffffff'), .25),
-    mid: m.clone(),
-    end: new THREE.Color().setHSL((hsl.h + .96) % 1, Math.min(1, hsl.s * 1.05), Math.max(.18, hsl.l * .55)),
+    orig: false,
+    core: new THREE.Color().setHSL(hsl.h, grey ? 0 : 1, grey ? .85 : Math.min(.62, hsl.l + .08)),
+    mid: new THREE.Color().setHSL(hsl.h, grey ? 0 : 1, grey ? .7 : Math.max(.42, hsl.l * .95)),
+    end: new THREE.Color().setHSL((hsl.h + .985) % 1, grey ? 0 : 1, grey ? .35 : Math.max(.2, hsl.l * .5)),
   };
 }
 
-export function makeCar({ scene, camera, renderer, floorY, small }) {
+export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY, small }) {
   const root = new THREE.Group();
   root.visible = false;
   scene.add(root);
@@ -171,8 +175,7 @@ export function makeCar({ scene, camera, renderer, floorY, small }) {
   scene.add(key, key.target, back);
 
   // caricamento in background dell'auto
-  const draco = new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/libs/draco/gltf/');
-  const loader = new GLTFLoader().setDRACOLoader(draco);
+  const loader = sharedLoader || new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/libs/draco/gltf/'));
   loader.loadAsync('models/skyline.glb').then(g => {
     const car = g.scene;
     holder.add(car);
@@ -242,7 +245,11 @@ export function makeCar({ scene, camera, renderer, floorY, small }) {
     if (ex) tipL.copy(ex.position);
     if (ex && exDir) dirL.copy(exDir.position).sub(ex.position).normalize();
     glow.position.copy(tipL).addScaledVector(dirL, .5);
-    ready = true;
+    // shader compilati subito (auto reale + ologramma + fiamme): al clic non c'e' nessuno scatto
+    placement(); root.visible = true; holos.forEach(h => { h.visible = true; });
+    const done = () => { root.visible = false; holos.forEach(h => { h.visible = false; }); holoOn = false; ready = true; };
+    const comp = renderer.compileAsync ? renderer.compileAsync(root, camera, scene) : Promise.resolve(renderer.compile(root, camera, scene));
+    Promise.race([comp, new Promise(r => setTimeout(r, 4000))]).then(done, done);
   }).catch(e => console.warn('Skyline non disponibile', e));
 
   /* stato */
@@ -252,8 +259,9 @@ export function makeCar({ scene, camera, renderer, floorY, small }) {
 
   function placement() {
     const wide = camera.aspect > 1.05;
-    if (wide) { root.position.set(4.2, floorY, -8); root.rotation.set(0, -2.1, 0); root.scale.setScalar(2.9); }
-    else { root.position.set(.6, floorY, -12); root.rotation.set(0, -2.2, 0); root.scale.setScalar(2.6); }
+    // auto intera, di traverso sulla destra (posteriore verso la camera)
+    if (wide) { root.position.set(1.8, floorY, -16); root.rotation.set(0, -2.5, 0); root.scale.setScalar(2.5); }
+    else { root.position.set(.8, floorY, -18); root.rotation.set(0, -2.55, 0); root.scale.setScalar(2.2); }
   }
 
   function emitFire(n, power) {
@@ -320,7 +328,7 @@ export function makeCar({ scene, camera, renderer, floorY, small }) {
     if (real) {
       const every = C.ints === 'aggressive' ? [.7, 1.4] : C.ints === 'soft' ? [2, 3.2] : [1.2, 2.2];
       burstT -= dt;
-      if (burstT <= 0 && burstLeft <= 0) { burstLeft = C.dur * .6 + .15; burstT = rand(...every) + burstLeft; emitSmoke(4, true); }
+      if (burstT <= 0 && burstLeft <= 0) { burstLeft = C.dur * .6 + .15; burstT = rand(...every) + burstLeft; emitSmoke(2, true); }
       if (burstLeft > 0) {
         burstLeft -= dt;
         const rate = (120 + C.f * 40) * (C.ints === 'aggressive' ? 1.25 : C.ints === 'soft' ? .8 : 1);
@@ -335,7 +343,7 @@ export function makeCar({ scene, camera, renderer, floorY, small }) {
         }
       }
       smokeT -= dt;
-      if (smokeT <= 0) { smokeT = rand(.12, .3); emitSmoke(1, false); }
+      if (smokeT <= 0) { smokeT = rand(.45, .9); emitSmoke(1, false); }
     }
 
     // aggiornamento particelle (coordinate locali dell'auto, 1 = 1 metro)
@@ -347,10 +355,10 @@ export function makeCar({ scene, camera, renderer, floorY, small }) {
       const drag = Math.pow(.06, dt);
       p.vx *= drag; p.vy = p.vy * drag + dt * 1.1; p.vz *= drag;
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.rot += p.vrot * dt;
-      if (t < .14) tmp.copy(cols.core).lerp(white, .35 * (1 - t / .14));
+      if (t < .14) { tmp.copy(cols.core); if (cols.orig) tmp.lerp(white, .35 * (1 - t / .14)); }
       else if (t < .45) tmp.copy(cols.core).lerp(cols.mid, (t - .14) / .31);
       else tmp.copy(cols.mid).lerp(cols.end, (t - .45) / .55);
-      const k = 1.05 + (t < .14 ? .7 : 0);
+      const k = cols.orig ? 1.05 + (t < .14 ? .7 : 0) : 1.15 + (t < .14 ? .25 : 0);
       col[i * 3] = tmp.r * k; col[i * 3 + 1] = tmp.g * k; col[i * 3 + 2] = tmp.b * k;
       pos[i * 3] = p.x; pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = p.z;
       size[i] = p.s0 * (.4 + 3 * (1 - Math.pow(1 - t, 2.2)));
@@ -367,7 +375,7 @@ export function makeCar({ scene, camera, renderer, floorY, small }) {
       col[i * 3] = g; col[i * 3 + 1] = g * 1.02; col[i * 3 + 2] = g * 1.08;
       pos[i * 3] = p.x; pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = p.z;
       size[i] = p.s0 * (1 + t * 2.6);
-      alpha[i] = Math.min(1, t * 6) * Math.pow(1 - t, 1.6) * .16;
+      alpha[i] = Math.min(1, t * 6) * Math.pow(1 - t, 1.6) * .08;
       rot[i] = p.rot;
     });
     sparks.flush((p, i, pos, col, size, alpha, rot) => {
@@ -375,7 +383,7 @@ export function makeCar({ scene, camera, renderer, floorY, small }) {
       const t = 1 - Math.max(0, p.life) / p.max;
       p.vy -= dt * 6;
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
-      tmp.copy(white).lerp(cols.mid, t);
+      tmp.copy(cols.orig ? white : cols.core).lerp(cols.mid, t);
       col[i * 3] = tmp.r * 3; col[i * 3 + 1] = tmp.g * 3; col[i * 3 + 2] = tmp.b * 3;
       pos[i * 3] = p.x; pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = p.z;
       size[i] = p.s0; alpha[i] = 1 - t; rot[i] = 0;
