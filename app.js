@@ -279,6 +279,8 @@ function showDlg(d) {
   if (!ANIM) return;
   const p = d.firstElementChild, scan = $('.dlg-scan', p), items = $$('[data-in]', p);
   G.killTweensOf([p, scan, ...items]);
+  // configuratore: di traverso, da sinistra verso destra (l'auto 3D è a destra)
+  if (d.id === 'cfg') G.set(p, innerWidth > 900 ? { transformPerspective: 1400, rotationY: 17, rotationX: 2, transformOrigin: '0% 50%' } : { rotationY: 0, rotationX: 0 });
   G.timeline()
     .fromTo(p, { clipPath: 'inset(50% 0% 50% 0%)', scaleX: .92, opacity: 1 }, { clipPath: 'inset(0% 0% 0% 0%)', scaleX: 1, duration: .75, ease: 'expo.inOut' }, 0)
     .fromTo(scan, { top: '50%', opacity: 1 }, { top: '100%', opacity: 0, duration: .75, ease: 'expo.inOut' }, 0)
@@ -330,6 +332,8 @@ function sync() {
   $('#rF').value = st.f; $('#rP').value = st.p;
   $('#rF').parentElement.style.setProperty('--v', ((st.f - .5) / 3 * 100) + '%');
   $('#rP').parentElement.style.setProperty('--v', st.p + '%');
+  // la Skyline 3D usa le stesse impostazioni per le fiammate
+  if (scene) scene.carCfg({ colHex: st.c ? COLS[st.c][1] : null, f: st.f, p: st.p, ints: st.i, als: it.als, dur: it.dur });
 }
 function openCfg(k, id) {
   editK = k; editId = id;
@@ -339,11 +343,12 @@ function openCfg(k, id) {
   $('#cfgT').textContent = 'Configura il tuo Antilag 2.0' + (id === 'bd' ? ' · Bundle' : '');
   $('#cfgOk').textContent = k ? 'Salva modifiche' : 'Aggiungi al carrello';
   sync(); showDlg(dlg); $('.cfg-b', dlg).scrollTop = 0;
+  if (scene) scene.carShow(true);           // la Skyline appare (prima ologramma, poi reale)
 }
-function closeCfg() { stopSnd(); hideDlg(dlg); }
+function closeCfg() { stopSnd(); if (scene) scene.carShow(false); hideDlg(dlg); }
 dlg.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.s !== undefined) { st.s = +b.dataset.s; playSnd(st.s); }
+  if (b.dataset.s !== undefined) { st.s = +b.dataset.s; playSnd(st.s); if (scene) scene.carBurst(); }
   else if (b.dataset.i) st.i = b.dataset.i;
   else if (b.dataset.c !== undefined) st.c = +b.dataset.c;
   else return;
@@ -352,13 +357,14 @@ dlg.addEventListener('click', e => {
 $('#rF').addEventListener('input', e => { st.f = +e.target.value; sync(); });
 $('#rP').addEventListener('input', e => { st.p = +e.target.value; sync(); });
 $('#cfgX').onclick = $('#cfgNo').onclick = closeCfg;
-dlg.addEventListener('close', stopSnd);
+dlg.addEventListener('close', () => { stopSnd(); if (scene) scene.carShow(false); });
 $('#cfgOk').onclick = () => {
   const adding = !editK;
   if (editK) { const l = cart.find(x => x.k === editK); if (l) l.cfg = { ...st }; }
   else cart.push({ k: editId + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), id: editId, m: mode, q: 1, cfg: { ...st } });
   renderCart();
   stopSnd();
+  if (scene) scene.carShow(false);
   hideDlg(dlg, () => {
     if (!adding) return;
     flyToCart($(`.add[data-id="${editId}"]`));

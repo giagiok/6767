@@ -15,6 +15,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
+import { makeCar } from './car.js';
 
 /* stato condiviso: app.js lo anima con GSAP */
 export const S = {
@@ -201,7 +202,7 @@ function studio(pmrem, accent) {
 export async function initScene(canvas, { reduced = false, onProgress = () => {} } = {}) {
   const small = () => innerWidth < 760;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !small(), powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, small() ? 1.5 : 1.75));
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = .92;
 
@@ -252,13 +253,16 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   const floorM = gm.G_Pavimento;
   // pavimento lucido: uno specchio sotto al cemento semitrasparente
   if (floorM && !small()) {
-    const refl = new Reflector(new THREE.PlaneGeometry(40, 80), { textureWidth: innerWidth * .5, textureHeight: innerHeight * .5, color: 0x3a3f4a });
+    const refl = new Reflector(new THREE.PlaneGeometry(40, 80), { textureWidth: innerWidth * .4, textureHeight: innerHeight * .4, color: 0x3a3f4a });
     refl.rotation.x = -Math.PI / 2; refl.position.set(0, FLOOR - .02, -24);
     garage.parent.add(refl); garage.userData.refl = refl;
     floorM.transparent = true; floorM.opacity = .84; floorM.depthWrite = true;
     floorM.map && (floorM.map.wrapS = floorM.map.wrapT = THREE.RepeatWrapping);
   }
   if (floorM && floorM.map) { floorM.map.wrapS = floorM.map.wrapT = THREE.RepeatWrapping; floorM.map.needsUpdate = true; }
+
+  // Skyline del configuratore Antilag (si carica in background)
+  const car = makeCar({ scene, camera, renderer, floorY: FLOOR, small: small() });
 
   const mats = {};
   const prep = (root) => root.traverse(o => {
@@ -408,6 +412,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
 
   /* ---------- loop ---------- */
   const timer = new THREE.Timer();
+  let camLook = 0;
   let time = 0, wSm = 0, qs = S.q, popT = 1, hidden = false, pops = 0, purges = 0, scrT = 0, ledT = 0;
   const accent = new THREE.Color(), glowC = new THREE.Color(), flameHot = new THREE.Color(), tmpC = new THREE.Color();
   document.addEventListener('visibilitychange', () => { hidden = document.hidden; if (!hidden) timer.update(); });
@@ -425,6 +430,9 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     accent.copy(COL.blue).lerp(COL.red, S.mode);
     glowC.copy(COL.cyan).lerp(COL.amber, S.mode);
     rim.color.copy(accent); under.color.copy(accent);
+    // con la Skyline in scena si spengono le luci dei prodotti (niente riflessi sui fanali)
+    const off = 1 - clamp01(car.mix * 3);
+    rim.intensity = 60 * off; under.intensity = 25 * off; spot.intensity = 160 * off;
     dMat.color.copy(glowC);
     if (paint) paint.color.copy(COL.paintB).lerp(COL.paintR, S.mode);
     const wantEnv = S.mode > .5 ? 1 : 0;
@@ -433,14 +441,17 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
 
     // posizione di ogni oggetto lungo la storia (con "pausa" attorno a ogni prodotto)
     const an = anchors();
+    // configuratore Antilag aperto: i prodotti si ritirano e compare la Skyline
+    const carMix = car.update(dt, time);
+    const hideK = 1 - smooth(clamp01(carMix * 2.5));
     const k0 = Math.min(3, Math.floor(qs)), fr = clamp01(qs - k0), g = smooth(clamp01((fr - .18) / .64));
     for (const [name, o] of Object.entries(objs)) {
       const t = lerpA(an[name][k0], an[name][k0 + 1], g);
       const c = cur[name];
       for (const p of ['x', 'y', 'z', 's', 'ry', 'rx']) c[p] += (t[p] - c[p]) * k;
       o.position.set(c.x, c.y, c.z);
-      o.scale.setScalar(Math.max(.001, c.s * o.userData.unit));
-      o.visible = !(t.hid && c.s < .06);
+      o.scale.setScalar(Math.max(.001, c.s * o.userData.unit * hideK));
+      o.visible = !(t.hid && c.s < .06) && hideK > .02;
     }
     // garage: scorrendo avanzi lentamente al suo interno; la luce segue il prodotto
     garage.position.z += ((qs + 1) * 1.1 - garage.position.z) * k;
@@ -532,7 +543,8 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     camera.updateProjectionMatrix();
     camera.position.x += (mx * .3 - camera.position.x) * .08;
     camera.position.y += (-my * .18 - camera.position.y) * .08;
-    camera.lookAt(0, 0, -2);
+    camLook += ((carMix > 0 ? -1.4 * smooth(clamp01(carMix * 2)) : 0) - camLook) * k;
+    camera.lookAt(0, camLook, -2);
 
     bloom.strength = .3 + wSm * .1;
     composer.render(dt);
@@ -542,6 +554,9 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   return {
     S,
     pop() { pops = 4; },
+    carShow(v) { car.show(v); },
+    carCfg(o) { car.setCfg(o); },
+    carBurst() { car.burst(); },
     purge() { purges = 10; },
   };
 }
