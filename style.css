@@ -265,7 +265,8 @@ textarea { resize: vertical; }
 
 /* ---------- footer ---------- */
 .foot { display: flex; justify-content: space-between; gap: 1rem; padding: 1.6rem calc(var(--pad) + 6px) 4.6rem; border-top: 1px solid var(--line); color: var(--mute); font-size: .66rem; background: #000; }
-.foot p { margin: 0; }
+.foot p { margin: 0; line-height: 1.9; }
+.foot .credit { color: var(--acc2); }
 .foot a { color: var(--ink); }
 
 /* ---------- carrello ---------- */
