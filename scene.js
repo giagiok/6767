@@ -1,11 +1,14 @@
 /* =========================================================
-   SCENA 3D (Three.js) — turbo, bombola NOS, semaforo di partenza,
-   scie di velocità, fiammate e neve. Tutto generato in codice:
-   nessun modello 3D da scaricare.
-   app.js la pilota cambiando i valori dentro S.
+   SCENA 3D (Three.js) — modelli realistici creati con Blender
+   (cartella models/, rigenerabili con blender/build_models.py):
+     nos.glb   bombola NOS 3.0
+     turbo.glb turbocompressore (Antilag 2.0)
+     wheel.glb volante con tasto Launch (Launch Control 2.0)
+   Tutto è comandato dallo scroll tramite S.q:
+     -1 = hero, 0..3 = i quattro prodotti, 4 = fine pagina
    ========================================================= */
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -13,245 +16,257 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 /* stato condiviso: app.js lo anima con GSAP */
 export const S = {
-  state: 'intro', // intro | hero | launch | p0 | p1 | p2 | p3 | crew
-  warp: 0,        // velocità dallo scroll (0..1)
-  boost: 0,       // spinta "a comando" (partenza, cambio modalità)
-  mode: 0,        // 0 = blu (rintracciabili), 1 = fuoco (non rintracciabili)
-  lights: 0,      // semaforo: quante colonne rosse accese (0..5)
-  go: 0,          // semaforo verde (0..1)
+  q: -1,          // posizione nella "storia" (scroll)
+  explode: 0,     // vista esplosa del turbo nella hero (0..1)
   assemble: 0,    // 0 = turbo smontato, 1 = montato (intro)
-  explode: 0,     // vista esplosa del turbo comandata dallo scroll (0..1)
+  warp: 0,        // velocità dallo scroll (0..1)
+  boost: 0,       // spinta "a comando"
+  mode: 0,        // 0 = blu (rintracciabili), 1 = fuoco (non rintracciabili)
   mx: 0, my: 0,   // mouse normalizzato (-1..1)
 };
 
 const COL = {
-  blue: new THREE.Color('#1f6bff'), cyan: new THREE.Color('#8fe9ff'),
+  blue: new THREE.Color('#1f6bff'), cyan: new THREE.Color('#7fb2ff'),
   red: new THREE.Color('#ff4d1a'), amber: new THREE.Color('#ffb36b'),
-  paintB: new THREE.Color('#0a2c9c'), paintR: new THREE.Color('#8a0f08'),
-  lampRed: new THREE.Color('#ff1500'), lampGreen: new THREE.Color('#12ff4a'),
-  white: new THREE.Color('#ffffff'), bg: new THREE.Color('#030a1c'),
+  paintB: new THREE.Color('#0b2fa8'), paintR: new THREE.Color('#8a0f08'),
+  white: new THREE.Color('#ffffff'),
 };
-
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp01 = v => Math.min(1, Math.max(0, v));
+const smooth = t => t * t * (3 - 2 * t);
 const easeInOut = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const DISPLAY = '"Bruno Ace SC", "Arial Black", sans-serif';
+const MONO = '"JetBrains Mono", Consolas, monospace';
 
+function canvasTex(w, h) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 8;
+  return { c, x: c.getContext('2d'), t };
+}
 function spriteTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 64;
   const g = c.getContext('2d');
   const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  gr.addColorStop(0, 'rgba(255,255,255,1)');
-  gr.addColorStop(.3, 'rgba(255,255,255,.6)');
-  gr.addColorStop(1, 'rgba(255,255,255,0)');
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.3, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
   return new THREE.CanvasTexture(c);
 }
-
-/* ---------- TURBO: girante del compressore + chiocciola ----------
-   ogni pezzo ricorda dove va montato e dove sta nella "vista esplosa" */
-function makeTurbo(M) {
-  const turbo = new THREE.Group();
-  const inner = new THREE.Group();          // asse della girante = Y locale
-  inner.rotation.x = Math.PI / 2;           // ...che punta verso la camera
-  turbo.add(inner);
-  const parts = [];
-  const part = (obj, off, spin = 0) => { parts.push({ obj, base: obj.position.clone(), off, spin, d: parts.length }); return obj; };
-
-  const wheel = new THREE.Group();
-  inner.add(wheel);
-  const hubPts = [[0, .8], [.07, .79], [.12, .7], [.19, .48], [.29, .18], [.45, -.1], [.75, -.26], [1.08, -.31], [1.1, -.4], [0, -.4]]
-    .map(([r, y]) => new THREE.Vector2(r, y));
-  const hub = new THREE.Mesh(new THREE.LatheGeometry(hubPts, 72), M.chrome);
-  wheel.add(hub);
-  const nut = new THREE.Mesh(new THREE.CylinderGeometry(.09, .09, .16, 6), M.chrome);
-  nut.position.y = .86; wheel.add(nut);
-  part(nut, new THREE.Vector3(0, 2.4, 0));
-
-  const bladeGeo = (pts) => {
-    const sh = new THREE.Shape();
-    sh.moveTo(...pts[0]); sh.lineTo(...pts[1]);
-    sh.quadraticCurveTo(...pts[2], ...pts[3]); sh.lineTo(...pts[4]);
-    sh.quadraticCurveTo(...pts[5], ...pts[0]);
-    const g = new THREE.ExtrudeGeometry(sh, { depth: .034, bevelEnabled: false, curveSegments: 14 });
-    g.translate(0, 0, -.017);
-    return g;
-  };
-  const main = bladeGeo([[.12, .72], [.62, .72], [.66, 0], [1.07, -.3], [.75, -.27], [.32, -.02]]);
-  const split = bladeGeo([[.31, .16], [.5, .18], [.7, -.1], [1.07, -.3], [.75, -.27], [.45, -.14]]);
-  const NB = 11;
-  for (let i = 0; i < NB * 2; i++) {
-    const piv = new THREE.Object3D();
-    piv.rotation.y = i / (NB * 2) * Math.PI * 2;
-    const b = new THREE.Mesh(i % 2 ? split : main, M.chrome);
-    b.rotation.x = .42;
-    piv.add(b); wheel.add(piv);
-    // le palette si aprono a raggiera
-    part(b, new THREE.Vector3(i % 2 ? 1.5 : 1, .5 + (i % 3) * .35, 0));
-  }
-  part(wheel, new THREE.Vector3(0, 1.3, 0), 1);
-
-  const glow = new THREE.Mesh(new THREE.TorusGeometry(1.16, .018, 8, 120), M.glow);
-  glow.rotation.x = Math.PI / 2; glow.position.y = -.3; inner.add(glow);
-  part(glow, new THREE.Vector3(0, .5, 0));
-  const lip = new THREE.Mesh(new THREE.TorusGeometry(.74, .06, 16, 80), M.chrome);
-  lip.rotation.x = Math.PI / 2; lip.position.y = .78; inner.add(lip);
-  part(lip, new THREE.Vector3(0, 3.1, 0));
-
-  const ARC = Math.PI * 1.8, R = 1.48, TUBE = .36;
-  const vol = new THREE.Mesh(new THREE.TorusGeometry(R, TUBE, 28, 110, ARC), M.dark);
-  vol.rotation.x = Math.PI / 2; vol.position.y = -.32; inner.add(vol);
-  part(vol, new THREE.Vector3(0, -.2, 0));
-  const end = new THREE.Vector3(R * Math.cos(ARC), -.32, R * Math.sin(ARC));
-  const dir = new THREE.Vector3(-Math.sin(ARC), 0, Math.cos(ARC)).normalize();
-  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
-  const pipe = new THREE.Mesh(new THREE.CylinderGeometry(TUBE, TUBE * .92, 1.3, 32, 1, true), M.dark);
-  pipe.quaternion.copy(q); pipe.position.copy(end).addScaledVector(dir, .65); inner.add(pipe);
-  part(pipe, dir.clone().multiplyScalar(1.1));
-  const flange = new THREE.Mesh(new THREE.TorusGeometry(TUBE * .95, .06, 12, 40), M.chrome);
-  flange.quaternion.copy(q).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2));
-  flange.position.copy(end).addScaledVector(dir, 1.3); inner.add(flange);
-  part(flange, dir.clone().multiplyScalar(1.8));
-  const exhaust = new THREE.Object3D();      // punto da cui escono le fiammate
-  exhaust.quaternion.copy(q); exhaust.position.copy(end).addScaledVector(dir, 1.35); inner.add(exhaust);
-  part(exhaust, dir.clone().multiplyScalar(1.8));
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(.62, .75, .9, 40), M.dark);
-  body.position.y = -.95; inner.add(body);
-  part(body, new THREE.Vector3(0, -1.9, 0));
-
-  turbo.userData = { wheel, exhaust, parts };
-  return turbo;
-}
-
-/* ---------- BOMBOLA NOS ---------- */
-function makeBottle(M) {
-  const g = new THREE.Group();
-  const pts = [[0, -1.55], [.48, -1.55], [.56, -1.48], [.6, -1.32], [.6, .8], [.55, 1.02], [.38, 1.24], [.2, 1.36], [.18, 1.56], [0, 1.56]]
-    .map(([r, y]) => new THREE.Vector2(r, y));
-  g.add(new THREE.Mesh(new THREE.LatheGeometry(pts, 72), M.paint));
-  const lab = new THREE.Mesh(new THREE.CylinderGeometry(.606, .606, 1.05, 72, 1, true), M.label);
-  lab.position.y = -.25; g.add(lab);
-  const valve = new THREE.Mesh(new THREE.CylinderGeometry(.13, .15, .32, 24), M.chrome);
-  valve.position.y = 1.7; g.add(valve);
-  const wheel = new THREE.Mesh(new THREE.TorusGeometry(.2, .035, 10, 40), M.chrome);
-  wheel.rotation.x = Math.PI / 2; wheel.position.y = 1.92; g.add(wheel);
-  for (let i = 0; i < 3; i++) {
-    const s = new THREE.Mesh(new THREE.BoxGeometry(.4, .03, .03), M.chrome);
-    s.position.y = 1.92; s.rotation.y = i / 3 * Math.PI; g.add(s);
-  }
-  const noz = new THREE.Mesh(new THREE.CylinderGeometry(.05, .06, .34, 16), M.chrome);
-  noz.rotation.z = -Math.PI / 2.6; noz.position.set(.2, 1.76, 0); g.add(noz);
-  const purge = new THREE.Object3D();
-  purge.position.set(.36, 1.84, 0);
-  purge.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(.75, .66, 0).normalize());
-  g.add(purge);
-  g.userData = { purge };
+function chromeFill(x, y0, y1) {
+  const g = x.createLinearGradient(0, y0, 0, y1);
+  [[0, '#ffffff'], [.25, '#dfe5ee'], [.45, '#8c96a8'], [.5, '#20242e'], [.54, '#0a0c12'], [.62, '#34456a'], [.78, '#86a6e6'], [1, '#eef3ff']]
+    .forEach(([o, c]) => g.addColorStop(o, c));
   return g;
 }
 
+/* ---------- etichetta della bombola (due ripetizioni attorno) ---------- */
 function labelTexture() {
-  const c = document.createElement('canvas'); c.width = 2048; c.height = 512;
-  const x = c.getContext('2d');
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const T = canvasTex(2048, 1024), x = T.x;
   const draw = () => {
-    x.clearRect(0, 0, 2048, 512);
-    for (let k = 0; k < 2; k++) {               // due ripetizioni attorno alla bombola
-      const o = k * 1024;
-      x.fillStyle = '#e9edf5'; x.fillRect(o, 40, 1024, 432);
-      x.fillStyle = '#0a1638'; x.fillRect(o, 40, 1024, 26); x.fillRect(o, 446, 1024, 26);
-      x.font = '900 190px Unbounded, Arial Black, sans-serif';
-      x.textBaseline = 'middle';
-      x.fillText('NOS', o + 90, 230);
-      x.font = '700 84px Unbounded, Arial Black, sans-serif';
-      x.fillText('3.0', o + 600, 196);
-      x.font = '600 52px "Chakra Petch", Arial, sans-serif';
-      x.fillStyle = '#3557c9';
-      x.fillText("N₂O  ·  L'AGENZIA", o + 96, 372);
+    x.clearRect(0, 0, 2048, 1024);
+    for (let k = 0; k < 2; k++) {
+      const o = k * 1024, cx = o + 512;
+      x.fillStyle = '#06070b'; x.fillRect(o, 0, 1024, 1024);
+      // trama sottile
+      x.globalAlpha = .06; x.fillStyle = '#7fb2ff';
+      for (let i = 0; i < 1024; i += 6) x.fillRect(o + i, 0, 1, 1024);
+      x.globalAlpha = 1;
+      x.fillStyle = '#1f6bff'; x.fillRect(o, 40, 1024, 14); x.fillRect(o, 970, 1024, 14);
+      x.fillStyle = '#c9ced9'; x.fillRect(o, 64, 1024, 3); x.fillRect(o, 957, 1024, 3);
+      x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.font = `400 300px ${DISPLAY}`;
+      x.fillStyle = chromeFill(x, 300, 560); x.fillText('NOS', cx, 430);
+      x.font = `400 120px ${DISPLAY}`;
+      x.fillStyle = '#2f6bff'; x.fillText('3.0', cx, 650);
+      x.font = `500 44px ${MONO}`;
+      x.fillStyle = '#8b98bf'; x.fillText("N₂O · NITROUS OXIDE · L'AGENZIA", cx, 790);
+      x.fillStyle = '#c9ced9'; x.font = `500 30px ${MONO}`;
+      x.fillText('MAX 1100 PSI  //  SEZ.B/01  //  PURGE SYSTEM', cx, 860);
       x.fillStyle = '#1f6bff';
-      x.beginPath(); x.moveTo(o + 780, 300); x.lineTo(o + 1010, 260); x.lineTo(o + 1010, 300); x.lineTo(o + 760, 330); x.fill();
+      x.beginPath(); x.moveTo(o + 120, 190); x.lineTo(o + 904, 170); x.lineTo(o + 904, 182); x.lineTo(o + 120, 196); x.fill();
     }
-    tex.needsUpdate = true;
+    T.t.needsUpdate = true;
   };
   draw();
   if (document.fonts) document.fonts.ready.then(draw);
+  return T.t;
+}
+
+/* ---------- quadrante del manometro ---------- */
+function gaugeTexture() {
+  const T = canvasTex(256, 256), x = T.x;
+  let last = -1;
+  const draw = p => {
+    p = Math.round(p);
+    if (p === last) return; last = p;
+    x.fillStyle = '#e9edf5'; x.fillRect(0, 0, 256, 256);
+    x.save(); x.translate(128, 128);
+    const a0 = Math.PI * .75, a1 = Math.PI * 2.25, ang = v => a0 + (a1 - a0) * v / 1600;
+    x.lineWidth = 10; x.strokeStyle = '#1f6bff';
+    x.beginPath(); x.arc(0, 0, 100, ang(900), ang(1100)); x.stroke();
+    x.lineWidth = 8; x.strokeStyle = '#d1281d';
+    x.beginPath(); x.arc(0, 0, 100, ang(1300), ang(1600)); x.stroke();
+    x.strokeStyle = '#0a0c12'; x.fillStyle = '#0a0c12';
+    x.font = `700 20px ${MONO}`; x.textAlign = 'center'; x.textBaseline = 'middle';
+    for (let v = 0; v <= 1600; v += 100) {
+      const a = ang(v), big = v % 400 === 0;
+      x.lineWidth = big ? 4 : 2;
+      x.beginPath(); x.moveTo(Math.cos(a) * (big ? 84 : 90), Math.sin(a) * (big ? 84 : 90)); x.lineTo(Math.cos(a) * 104, Math.sin(a) * 104); x.stroke();
+      if (big) x.fillText(String(v / 100), Math.cos(a) * 64, Math.sin(a) * 64);
+    }
+    x.font = `700 16px ${MONO}`; x.fillText('PSI ×100', 0, 44);
+    x.fillStyle = '#1f6bff'; x.fillText('N₂O', 0, -40);
+    const a = ang(p);
+    x.strokeStyle = '#d1281d'; x.lineWidth = 5; x.lineCap = 'round';
+    x.beginPath(); x.moveTo(-Math.cos(a) * 16, -Math.sin(a) * 16); x.lineTo(Math.cos(a) * 92, Math.sin(a) * 92); x.stroke();
+    x.fillStyle = '#0a0c12'; x.beginPath(); x.arc(0, 0, 11, 0, Math.PI * 2); x.fill();
+    x.restore();
+    T.t.needsUpdate = true;
+  };
+  draw(1000);
+  return { tex: T.t, draw };
+}
+
+/* ---------- display del volante ---------- */
+function screenTexture() {
+  const T = canvasTex(512, 200), x = T.x;
+  const draw = (rpm, armed, acc) => {
+    x.fillStyle = '#020306'; x.fillRect(0, 0, 512, 200);
+    x.fillStyle = acc; x.fillRect(0, 0, 512, 6);
+    x.font = `500 22px ${MONO}`; x.fillStyle = '#7f8aa8'; x.textBaseline = 'top';
+    x.textAlign = 'left'; x.fillText('LAUNCH CTRL 2.0', 18, 20);
+    x.textAlign = 'right'; x.fillText(armed ? 'ARMED' : 'READY', 494, 20);
+    x.textAlign = 'center'; x.font = `400 92px ${DISPLAY}`;
+    x.fillStyle = armed ? acc : '#eef2ff'; x.fillText(String(rpm), 256, 58);
+    x.font = `500 20px ${MONO}`; x.fillStyle = '#7f8aa8'; x.fillText('RPM', 256, 160);
+    x.fillStyle = '#1a2030'; x.fillRect(18, 182, 476, 8);
+    x.fillStyle = acc; x.fillRect(18, 182, 476 * Math.min(1, rpm / 7000), 8);
+    T.t.needsUpdate = true;
+  };
+  return { tex: T.t, draw };
+}
+
+/* ---------- ambiente da studio: buio, con softbox bianchi e strisce blu (riflessi del cromo) ---------- */
+function studio(pmrem, accent) {
+  const env = new THREE.Scene();
+  env.add(new THREE.Mesh(new THREE.BoxGeometry(30, 30, 30), new THREE.MeshBasicMaterial({ color: 0x010103, side: THREE.BackSide })));
+  const panel = (w, h, col, k, pos) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(k), side: THREE.DoubleSide }));
+    m.position.set(...pos); m.lookAt(0, 0, 0); env.add(m);
+  };
+  panel(10, 3, '#ffffff', 4, [0, 9, 2]);         // softbox in alto
+  panel(2.2, 10, '#ffffff', 2.2, [-9, 1, 3]);     // striscia a sinistra
+  panel(5, 5, '#ffffff', .9, [4, 2, 10]);        // luce frontale
+  panel(1.2, 12, accent, 5, [9, 0, -1]);          // striscia colorata a destra
+  panel(14, 1.2, accent, 3.5, [0, -8, -5]);       // riflesso colorato dal basso
+  panel(1, 8, accent, 2.5, [-6, 0, -9]);          // controluce
+  const tex = pmrem.fromScene(env, .02).texture;
+  env.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
   return tex;
 }
 
-/* ---------- SEMAFORO DI PARTENZA ---------- */
-function makeGantry(M) {
-  const g = new THREE.Group();
-  g.add(new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.3, .42), M.dark));
-  const lampGeo = new THREE.CylinderGeometry(.2, .2, .08, 40);
-  const bezelGeo = new THREE.TorusGeometry(.215, .035, 10, 40);
-  const lamps = [];
-  for (let col = 0; col < 5; col++) {
-    const mat = new THREE.MeshBasicMaterial({ color: 0x1a0406 });
-    for (let row = 0; row < 2; row++) {
-      const x = -1.28 + col * .64, y = row ? -.29 : .29;
-      const l = new THREE.Mesh(lampGeo, mat);
-      l.rotation.x = Math.PI / 2; l.position.set(x, y, .22); g.add(l);
-      const b = new THREE.Mesh(bezelGeo, M.dark);
-      b.position.set(x, y, .24); g.add(b);
-    }
-    lamps.push(mat);
-  }
-  g.userData = { lamps };
-  return g;
-}
-
 /* =========================================================== */
-export function initScene(canvas, { reduced = false } = {}) {
+export async function initScene(canvas, { reduced = false, onProgress = () => {} } = {}) {
   const small = () => innerWidth < 760;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !small(), powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, small() ? 1.25 : 1.75));
-  renderer.toneMapping = THREE.NeutralToneMapping;
-  renderer.toneMappingExposure = .95;
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, small() ? 1.5 : 1.75));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = .92;
 
   const scene = new THREE.Scene();
-  scene.background = COL.bg.clone();
-  scene.fog = new THREE.Fog(COL.bg.clone(), 14, 75);
+  scene.background = new THREE.Color(0x000000);
+  scene.fog = new THREE.Fog(0x000000, 13, 34);
 
-  const camera = new THREE.PerspectiveCamera(42, 1, .1, 200);
+  const camera = new THREE.PerspectiveCamera(38, 1, .1, 200);
   camera.position.set(0, 0, 9);
 
   const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), .04).texture;
-  scene.environmentIntensity = .5;
+  const envs = [studio(pmrem, '#1f6bff'), studio(pmrem, '#ff4d1a')];
+  scene.environment = envs[0];
+  let envI = 0;
 
-  scene.add(new THREE.AmbientLight(0x2a3d6b, .5));
-  const key = new THREE.DirectionalLight(0xffffff, 1.0); key.position.set(4, 6, 7); scene.add(key);
-  const rim = new THREE.PointLight(COL.blue.clone(), 90, 40, 2); rim.position.set(-5, 3, -2); scene.add(rim);
-  const fill = new THREE.PointLight(COL.cyan.clone(), 40, 25, 2); fill.position.set(4, -4, 4); scene.add(fill);
+  scene.add(new THREE.AmbientLight(0x0a1430, .6));
+  const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(4, 6, 7); scene.add(key);
+  const rim = new THREE.PointLight(COL.blue.clone(), 60, 30, 2); rim.position.set(-5, 2.5, -3); scene.add(rim);
+  const under = new THREE.PointLight(COL.blue.clone(), 25, 20, 2); under.position.set(2, -4, 3); scene.add(under);
 
-  const M = {
-    chrome: new THREE.MeshStandardMaterial({ color: 0x9ea6b5, metalness: 1, roughness: .34, envMapIntensity: .75 }),
-    dark: new THREE.MeshStandardMaterial({ color: 0x1b2233, metalness: .8, roughness: .42 }),
-    paint: new THREE.MeshPhysicalMaterial({ color: COL.paintB.clone(), metalness: .35, roughness: .32, clearcoat: 1, clearcoatRoughness: .08, envMapIntensity: .6 }),
-    label: new THREE.MeshStandardMaterial({ map: labelTexture(), color: 0x9aa3b5, transparent: true, roughness: .6, metalness: 0, envMapIntensity: .4 }),
-    glow: new THREE.MeshBasicMaterial({ color: COL.blue.clone(), toneMapped: false }),
-  };
+  /* ---------- alone luminoso dietro al prodotto ---------- */
+  const haloC = document.createElement('canvas'); haloC.width = haloC.height = 256;
+  { const g = haloC.getContext('2d'), gr = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+    gr.addColorStop(0, 'rgba(255,255,255,.9)'); gr.addColorStop(.35, 'rgba(255,255,255,.25)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 256, 256); }
+  const haloM = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(haloC), color: COL.blue.clone(), transparent: true, opacity: .32, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const halo = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), haloM);
+  halo.position.set(0, 0, -9); scene.add(halo);
 
-  const turbo = makeTurbo(M), bottle = makeBottle(M), gantry = makeGantry(M);
-  const objs = { turbo, bottle, gantry };
-  for (const o of Object.values(objs)) { o.position.set(0, 0, -70); o.scale.setScalar(.001); o.userData.yaw = 0; o.userData.on = false; scene.add(o); }
+  /* ---------- caricamento modelli ---------- */
+  const loader = new GLTFLoader();
+  const prog = [0, 0, 0];
+  const load = (url, i) => loader.loadAsync(url, e => { if (e.total) { prog[i] = e.loaded / e.total; onProgress((prog[0] + prog[1] + prog[2]) / 3); } });
+  const [gN, gT, gW] = await Promise.all([load('models/nos.glb', 0), load('models/turbo.glb', 1), load('models/wheel.glb', 2)]);
+  onProgress(1);
 
-  /* ---------- scie di velocità: rade e calme da ferme, folli quando acceleri ---------- */
-  const NS = small() ? 180 : 340;
-  const sMat = new THREE.MeshBasicMaterial({ color: COL.blue.clone(), transparent: true, opacity: .5, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
-  const streaks = new THREE.InstancedMesh(new THREE.BoxGeometry(.02, .02, 1), sMat, NS);
+  const mats = {};
+  const prep = (root) => root.traverse(o => {
+    if (!o.isMesh) return;
+    const m = o.material;
+    mats[m.name] = m;
+    m.envMapIntensity = 1.15;
+    if (m.name === 'Cromo') { m.roughness = .05; m.envMapIntensity = 1.3; }
+    if (m.name === 'AlluminioLucido') m.envMapIntensity = 1.25;
+  });
+  // contenitore: centra il modello e lo porta a una misura comune
+  function holder(g, size, rotX = 0) {
+    const h = new THREE.Group(), inner = new THREE.Group();
+    inner.rotation.x = rotX;
+    h.add(inner); inner.add(g.scene);
+    g.scene.updateMatrixWorld(true);
+    const b = new THREE.Box3().setFromObject(g.scene), c = b.getCenter(new THREE.Vector3()), sz = b.getSize(new THREE.Vector3());
+    g.scene.position.sub(c);
+    h.userData.unit = size / Math.max(sz.x, sz.y, sz.z);
+    h.position.set(0, 0, -30); h.scale.setScalar(.001);
+    prep(g.scene); scene.add(h);
+    return h;
+  }
+  const bottle = holder(gN, 3.4);
+  const turbo = holder(gT, 4.3, Math.PI / 2);
+  const wheel = holder(gW, 3.1);
+  const byName = (g, n) => g.scene.getObjectByName(n);
+
+  // etichetta, manometro, display e LED
+  const labelTex = labelTexture();
+  const lab = mats.Label; if (lab) { lab.map = labelTex; lab.color.set(0xffffff); lab.roughness = .38; lab.needsUpdate = true; }
+  const gauge = gaugeTexture();
+  const gf = mats.GaugeFace; if (gf) { gf.map = gauge.tex; gf.color.set(0xffffff); gf.needsUpdate = true; }
+  const scr = screenTexture();
+  const sm = mats.Screen; if (sm) { sm.map = scr.tex; sm.emissiveMap = scr.tex; sm.emissive.set(0xffffff); sm.emissiveIntensity = 1.1; sm.color.set(0xffffff); sm.needsUpdate = true; }
+  const leds = Array.from({ length: 9 }, (_, i) => mats['LED' + i]).filter(Boolean);
+  const launchM = mats.LaunchGlow;
+  const paint = mats.VernicePerlata;
+
+  // pezzi del turbo per montaggio e vista esplosa (offset in coordinate glTF: x, z_blender, -y_blender)
+  const B = (x, y, z) => new THREE.Vector3(x, z, -y);
+  const OFF = { CompWheel: B(0, 0, 2.7), CompHousing: B(0, 0, 1.65), Backplate: B(0, 0, .8), CHRA: B(0, 0, 0), TurbineHousing: B(0, 0, -1.2), TurbineWheel: B(0, 0, -2.4), Downpipe: B(.9, 0, -2.7), Actuator: B(-1.5, 1.2, -.2) };
+  const tParts = Object.entries(OFF).map(([n, off], d) => ({ o: byName(gT, n), off, d })).filter(p => p.o);
+  const compWheel = byName(gT, 'CompWheel'), turbWheel = byName(gT, 'TurbineWheel');
+  const em = { exhaust: byName(gT, 'Exhaust'), exhaustDir: byName(gT, 'ExhaustDir'), purge: byName(gN, 'Purge'), purgeDir: byName(gN, 'PurgeDir') };
+
+  /* ---------- scie di velocità ---------- */
+  const NS = small() ? 160 : 300;
+  const sMat = new THREE.MeshBasicMaterial({ color: COL.blue.clone(), transparent: true, opacity: .3, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const streaks = new THREE.InstancedMesh(new THREE.BoxGeometry(.015, .015, 1), sMat, NS);
   streaks.frustumCulled = false;
-  const sd = [];
-  const tint = new THREE.Color();
+  const sd = [], tint = new THREE.Color();
   for (let i = 0; i < NS; i++) {
-    sd.push({ a: rand(0, Math.PI * 2), r: rand(3, 15), z: rand(-90, 10), sp: rand(.6, 1.4) });
-    tint.setScalar(rand(.25, 1)); streaks.setColorAt(i, tint);
+    sd.push({ a: rand(0, Math.PI * 2), r: rand(3.5, 15), z: rand(-90, 10), sp: rand(.6, 1.4) });
+    tint.setScalar(rand(.2, 1)); streaks.setColorAt(i, tint);
   }
   scene.add(streaks);
   const dummy = new THREE.Object3D();
 
   /* ---------- particelle: fiammate antilag + spurgo NOS ---------- */
   const sprite = spriteTexture();
-  const PN = small() ? 300 : 600;
+  const PN = small() ? 300 : 700;
   const pPos = new Float32Array(PN * 3), pCol = new Float32Array(PN * 3), pVel = new Float32Array(PN * 3);
   const pLife = new Float32Array(PN), pMax = new Float32Array(PN), pKind = new Uint8Array(PN);
   pPos.fill(999);
@@ -259,109 +274,111 @@ export function initScene(canvas, { reduced = false } = {}) {
   const pGeo = new THREE.BufferGeometry();
   pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3).setUsage(THREE.DynamicDrawUsage));
   pGeo.setAttribute('color', new THREE.BufferAttribute(pCol, 3).setUsage(THREE.DynamicDrawUsage));
-  const parts = new THREE.Points(pGeo, new THREE.PointsMaterial({ size: .42, map: sprite, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
-  parts.frustumCulled = false;
-  scene.add(parts);
-  const tmpV = new THREE.Vector3(), tmpD = new THREE.Vector3(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3();
-  function emitFrom(obj, n, speed, spread, kind) {
-    obj.getWorldPosition(tmpV);
-    obj.getWorldQuaternion(tmpQ);
-    obj.getWorldScale(tmpS);
-    tmpD.set(0, 1, 0).applyQuaternion(tmpQ);
+  const pts = new THREE.Points(pGeo, new THREE.PointsMaterial({ size: .4, map: sprite, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+  pts.frustumCulled = false; scene.add(pts);
+  const tmpV = new THREE.Vector3(), tmpD = new THREE.Vector3();
+  function emit(from, to, holderObj, n, speed, spread, kind) {
+    if (!from || !to) return;
+    from.getWorldPosition(tmpV); to.getWorldPosition(tmpD);
+    tmpD.sub(tmpV).normalize();
+    const s0 = holderObj.scale.x / holderObj.userData.unit;
     for (let k = 0; k < n; k++) {
       const i = pHead; pHead = (pHead + 1) % PN;
       pPos[i * 3] = tmpV.x; pPos[i * 3 + 1] = tmpV.y; pPos[i * 3 + 2] = tmpV.z;
-      const s = speed * rand(.5, 1.15) * tmpS.x;
+      const s = speed * rand(.5, 1.15) * s0;
       pVel[i * 3] = tmpD.x * s + rand(-spread, spread);
       pVel[i * 3 + 1] = tmpD.y * s + rand(-spread, spread);
       pVel[i * 3 + 2] = tmpD.z * s + rand(-spread, spread);
-      pMax[i] = pLife[i] = rand(.25, kind ? .9 : .6);
+      pMax[i] = pLife[i] = rand(.25, kind ? .9 : .55);
       pKind[i] = kind;
     }
   }
 
-  /* ---------- neve leggera (Buone Feste) ---------- */
-  const SN = small() ? 90 : 180;
-  const snPos = new Float32Array(SN * 3), snV = new Float32Array(SN);
-  for (let i = 0; i < SN; i++) { snPos[i * 3] = rand(-16, 16); snPos[i * 3 + 1] = rand(-10, 10); snPos[i * 3 + 2] = rand(-14, 6); snV[i] = rand(.25, .7); }
-  const snGeo = new THREE.BufferGeometry();
-  snGeo.setAttribute('position', new THREE.BufferAttribute(snPos, 3).setUsage(THREE.DynamicDrawUsage));
-  const snow = new THREE.Points(snGeo, new THREE.PointsMaterial({ size: .06, map: sprite, color: 0xdfe8ff, transparent: true, opacity: .35, depthWrite: false }));
-  scene.add(snow);
+  /* ---------- polvere sospesa ---------- */
+  const DN = small() ? 120 : 260;
+  const dPos = new Float32Array(DN * 3), dV = new Float32Array(DN);
+  for (let i = 0; i < DN; i++) { dPos[i * 3] = rand(-16, 16); dPos[i * 3 + 1] = rand(-10, 10); dPos[i * 3 + 2] = rand(-16, 6); dV[i] = rand(.05, .22); }
+  const dGeo = new THREE.BufferGeometry();
+  dGeo.setAttribute('position', new THREE.BufferAttribute(dPos, 3).setUsage(THREE.DynamicDrawUsage));
+  const dMat = new THREE.PointsMaterial({ size: .05, map: sprite, color: 0x9fbfff, transparent: true, opacity: .45, depthWrite: false, blending: THREE.AdditiveBlending });
+  scene.add(new THREE.Points(dGeo, dMat));
 
-  /* ---------- post-processing: bagliore (bloom) ---------- */
+  /* ---------- post-processing ---------- */
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), .5, .45, .9);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), .4, .5, .88);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
 
   function resize() {
     const w = innerWidth, h = innerHeight;
     camera.aspect = w / h; camera.updateProjectionMatrix();
-    renderer.setSize(w, h, false);
-    composer.setSize(w, h);
+    renderer.setSize(w, h, false); composer.setSize(w, h);
     bloom.resolution.set(w / 2, h / 2);
   }
   addEventListener('resize', resize);
   resize();
 
-  /* ---------- dove stanno gli oggetti in ogni "scena" ---------- */
-  const HIDE = { p: new THREE.Vector3(0, 0, -70), s: .001 };
-  const T = (x, y, z, s) => ({ p: new THREE.Vector3(x, y, z), s });
-  function targets(state) {
-    const vh = 2 * Math.tan(THREE.MathUtils.degToRad(42) / 2) * 9, vw = vh * camera.aspect;
+  /* ---------- dove sta ogni oggetto in ogni tappa della storia ---------- */
+  const H = (side = 1) => ({ x: side * 2.5, y: -1.5, z: -28, s: .5, ry: side * 3.6, rx: .5, hid: true });
+  function anchors() {
+    const vh = 2 * Math.tan(THREE.MathUtils.degToRad(19)) * 9, vw = vh * camera.aspect;
     const wide = camera.aspect > 1.05;
-    // desktop: a destra del testo. telefono: nella metà alta, sopra al testo
-    const sx = wide ? vw * .26 : 0, sy = wide ? 0 : vh * .2;
-    const fit = wide ? Math.min(1, vw / 13) : Math.min(.8, vw / 6.4, vh / 16);
-    const t = { turbo: HIDE, bottle: HIDE, gantry: HIDE };
-    switch (state) {
-      case 'hero': t.turbo = wide ? T(vw * (.24 - exSm * .13), -.2, -.5 - exSm, 1.05 * fit) : T(0, -vh * .26, -1, fit * 1.1); break;
-      case 'launch': {
-        // il semaforo si avvicina mentre si accendono le luci, al verde ti passa sopra
-        const L = S.lights / 6, gz = S.go * 14;
-        t.gantry = T(0, (wide ? vh * .1 : vh * .14) + S.go * 2.5, L * 1.6 + gz, (wide ? 1.25 : fit * 1.4) * (1 + L * .15));
-        break;
-      }
-      case 'p0': t.bottle = T(sx, sy - .15, 0, (wide ? 1.1 : 1) * fit); break;
-      case 'p1': t.turbo = T(sx, sy, 0, (wide ? .95 : .85) * fit); break;
-      case 'p2': t.gantry = T(sx, sy - (wide ? .2 : 0), 0, (wide ? 1 : .95) * fit); break;
-      case 'p3':
-        t.turbo = T(sx + (wide ? -.5 : -.9 * fit), sy + (wide ? .9 : .35), 0, (wide ? .75 : .55) * fit);
-        t.gantry = T(sx + (wide ? .7 : 1.1 * fit), sy - (wide ? 1.25 : .65), .4, (wide ? .55 : .45) * fit);
-        break;
-    }
-    return t;
+    const sx = wide ? vw * .23 : 0, sy = wide ? -.05 : vh * .19;
+    const f = wide ? Math.min(1, vw / 12.5, vh / 6.6) : Math.min(.66, vw / 4.6, vh / 10);
+    const A = (x, y, z, s, ry, rx) => ({ x, y, z, s, ry, rx });
+    return {
+      turbo: {
+        '-1': wide ? A(vw * .2, -.2, 0, 1.08 * f, -.55, -.18) : A(0, -vh * .2, -.6, f * 1.05, -.55, -.18),
+        0: H(-1), 1: A(sx, sy, 0, .98 * f, -.6, -.14), 2: H(1),
+        3: A(sx - (wide ? 1.0 : .55), sy + (wide ? .6 : .45), -.3, .64 * f, -.75, -.16), 4: H(-1),
+      },
+      bottle: { '-1': H(1), 0: A(sx, sy - .05, 0, .98 * f, 0, 0), 1: H(-1), 2: H(1), 3: H(-1), 4: H(1) },
+      wheel: {
+        '-1': H(1), 0: H(1), 1: H(1), 2: A(sx, sy, 0, f, -.35, .04),
+        3: A(sx + (wide ? .75 : .6), sy - (wide ? .62 : .55), .3, .66 * f, -.42, .06), 4: H(1),
+      },
+      sx, sy,
+    };
   }
+  const objs = { turbo, bottle, wheel };
+  const cur = {};
+  for (const k in objs) cur[k] = { x: 0, y: 0, z: -30, s: .001, ry: 0, rx: 0 };
+  const lerpA = (a, b, t) => {
+    const r = {};
+    for (const k of ['x', 'y', 'z', 's', 'ry', 'rx']) r[k] = a[k] + (b[k] - a[k]) * t;
+    r.hid = a.hid && b.hid;
+    return r;
+  };
 
   /* ---------- loop ---------- */
-  const clock = new THREE.Timer();
-  let time = 0, wSm = 0, exSm = 0, popT = 1, hidden = false, pops = 0, purges = 0;
+  const timer = new THREE.Timer();
+  let time = 0, wSm = 0, qs = S.q, popT = 1, hidden = false, pops = 0, purges = 0, scrT = 0, ledT = 0;
   const accent = new THREE.Color(), glowC = new THREE.Color(), flameHot = new THREE.Color(), tmpC = new THREE.Color();
-  const tp = new THREE.Vector3();
-  document.addEventListener('visibilitychange', () => { hidden = document.hidden; if (!hidden) clock.update(); });
+  document.addEventListener('visibilitychange', () => { hidden = document.hidden; if (!hidden) timer.update(); });
 
   function frame() {
     if (hidden) return;
-    clock.update();
-    const dt = Math.min(clock.getDelta(), .05); time += dt;
-    const k = 1 - Math.exp(-dt * 3.4);
+    timer.update();
+    const dt = Math.min(timer.getDelta(), .05); time += dt;
+    const k = 1 - Math.exp(-dt * 7);
     const w = Math.max(S.warp, S.boost);
     wSm += (w - wSm) * (1 - Math.exp(-dt * 6));
+    qs += (Math.min(4, Math.max(-1, S.q)) - qs) * (1 - Math.exp(-dt * 9));
 
     // colori: blu <-> fuoco
     accent.copy(COL.blue).lerp(COL.red, S.mode);
     glowC.copy(COL.cyan).lerp(COL.amber, S.mode);
-    sMat.color.copy(accent).lerp(glowC, .35);
-    sMat.opacity = .35 + wSm * .65;
-    M.glow.color.copy(glowC).multiplyScalar(1.4);
-    rim.color.copy(accent); fill.color.copy(glowC);
-    M.paint.color.copy(COL.paintB).lerp(COL.paintR, S.mode);
+    sMat.color.copy(accent).lerp(glowC, .3);
+    sMat.opacity = .14 + wSm * .7;
+    rim.color.copy(accent); under.color.copy(accent); haloM.color.copy(accent);
+    dMat.color.copy(glowC);
+    if (paint) paint.color.copy(COL.paintB).lerp(COL.paintR, S.mode);
+    const wantEnv = S.mode > .5 ? 1 : 0;
+    if (wantEnv !== envI) { envI = wantEnv; scene.environment = envs[envI]; }
 
     // scie
-    const speed = (reduced ? 2 : 5) + wSm * 130;
-    const len = .35 + wSm * 10;
+    const speed = (reduced ? 2 : 4) + wSm * 130, len = .3 + wSm * 10;
     for (let i = 0; i < NS; i++) {
       const d = sd[i];
       d.z += speed * d.sp * dt;
@@ -373,110 +390,116 @@ export function initScene(canvas, { reduced = false } = {}) {
     }
     streaks.instanceMatrix.needsUpdate = true;
 
-    // oggetti verso la loro posizione; chi entra in scena arriva girando
-    const tg = targets(S.state);
+    // posizione di ogni oggetto lungo la storia (con "pausa" attorno a ogni prodotto)
+    const an = anchors();
+    const k0 = Math.min(3, Math.floor(qs)), fr = clamp01(qs - k0), g = smooth(clamp01((fr - .18) / .64));
     for (const [name, o] of Object.entries(objs)) {
-      const t = tg[name];
-      const on = t !== HIDE;
-      if (on && !o.userData.on && !reduced) o.userData.yaw = (Math.random() < .5 ? -1 : 1) * Math.PI * 2;
-      if (!on && o.userData.on && o.position.z > 6) o.position.z = -70;   // uscito dietro la camera: sparisce
-      o.userData.on = on;
-      o.userData.yaw *= Math.exp(-dt * 2.2);
-      tp.copy(t.p);
-      o.position.lerp(tp, name === 'gantry' && S.state === 'launch' ? 1 - Math.exp(-dt * 7) : k);
-      const s = o.scale.x + (t.s - o.scale.x) * k;
-      o.scale.setScalar(s);
-      o.visible = s > .01;
+      const t = lerpA(an[name][k0], an[name][k0 + 1], g);
+      const c = cur[name];
+      for (const p of ['x', 'y', 'z', 's', 'ry', 'rx']) c[p] += (t[p] - c[p]) * k;
+      o.position.set(c.x, c.y, c.z);
+      o.scale.setScalar(Math.max(.001, c.s * o.userData.unit));
+      o.visible = !(t.hid && c.z < -24);
     }
-    const mx = S.mx, my = S.my;
+    // alone dietro al prodotto attivo
+    halo.position.x += ((qs < -.5 ? an.turbo['-1'].x : an.sx) - halo.position.x) * k;
+    halo.position.y += ((qs < -.5 ? an.turbo['-1'].y : an.sy) - halo.position.y) * k;
+    haloM.opacity = (.11 + Math.sin(time * 1.3) * .02 + wSm * .12) * (1 - clamp01((qs - 3.3) * 2));
 
-    // turbo: montaggio (intro) e vista esplosa (scroll)
-    exSm += ((S.state === 'hero' ? S.explode : 0) - exSm) * (1 - Math.exp(-dt * 5));
-    const E = Math.max(1 - S.assemble, exSm);
-    const tParts = turbo.userData.parts, nP = tParts.length;
+    const mx = S.mx, my = S.my, idle = reduced ? 0 : Math.sin(time * .5) * .12;
+
+    // turbo: montaggio (intro) + vista esplosa (hero)
+    const ex = S.explode * (1 - clamp01(qs + 1)) * (reduced ? 0 : 1);
+    const E = Math.max(1 - S.assemble, ex);
+    const nP = tParts.length;
     for (const p of tParts) {
       const e = easeInOut(clamp01(E * 1.35 - (p.d / nP) * .35));
-      p.obj.position.copy(p.base).addScaledVector(p.off, e);
+      p.o.position.copy(p.off).multiplyScalar(e);
     }
-    turbo.userData.wheel.rotation.y += dt * (reduced ? .8 : 3.5 + wSm * 45);
-    turbo.rotation.y += ((-.5 + mx * .35 - exSm * 1.1 + turbo.userData.yaw) - turbo.rotation.y) * k;
-    turbo.rotation.x += ((-.12 - my * .25 + exSm * .35) - turbo.rotation.x) * k;
-    turbo.rotation.z += ((exSm * .25) - turbo.rotation.z) * k;
+    const spin = dt * (reduced ? .8 : 4 + wSm * 50);
+    if (compWheel) compWheel.rotation.y += spin;
+    if (turbWheel) turbWheel.rotation.y -= spin;
+    const ct = cur.turbo;
+    if (ex > 0) { turbo.scale.multiplyScalar(1 - ex * .22); turbo.position.x += ex * .6; }
+    turbo.rotation.y = ct.ry + mx * .35 - ex * .9 + idle;
+    turbo.rotation.x = ct.rx - my * .2 + ex * .3;
+    turbo.rotation.z = ex * .2;
 
-    const bPrev = bottle.userData.yawPrev || 0;
-    bottle.rotation.y += dt * (reduced ? .15 : .45) + (bottle.userData.yaw - bPrev);
-    bottle.userData.yawPrev = bottle.userData.yaw;
-    bottle.rotation.z += ((-.14 + mx * .12) - bottle.rotation.z) * k;
-    bottle.rotation.x += ((my * .15) - bottle.rotation.x) * k;
-    gantry.rotation.y += ((-.22 + mx * .3 + gantry.userData.yaw) - gantry.rotation.y) * k;
-    gantry.rotation.x += ((.05 - my * .15) - gantry.rotation.x) * k;
+    const cb = cur.bottle;
+    bottle.rotation.y = cb.ry + time * (reduced ? .12 : .35) + mx * .3;
+    bottle.rotation.z = -.1 + mx * .08;
+    bottle.rotation.x = cb.rx + my * .12;
 
-    // semaforo: in "launch" lo comanda lo scroll, nei prodotti va in loop da solo
-    let L = S.lights, G = S.go;
-    if (S.state === 'p2' || S.state === 'p3') {
-      const c = time % 4.4;
-      L = c < 2.5 ? Math.floor(c / .5) + 1 : 0;
-      G = c >= 2.5 && c < 3.6 ? 1 : 0;
+    const cw = cur.wheel;
+    wheel.rotation.y = cw.ry + mx * .35 + idle * .6;
+    wheel.rotation.x = cw.rx + my * .18;
+    wheel.rotation.z = Math.sin(time * .7) * .04;
+
+    // volante: shift light e display che salgono fino al "LAUNCH"
+    if (wheel.visible && leds.length) {
+      ledT += dt;
+      const cyc = (ledT % 3.6) / 3.6, armed = cyc > .72;
+      const rpm = armed ? 4500 : Math.round(900 + smooth(clamp01(cyc / .72)) * 3600);
+      const lit = Math.min(9, Math.floor(clamp01((rpm - 900) / 3600) * 9.99));
+      leds.forEach((m, i) => {
+        if (armed) m.emissive.copy(accent).multiplyScalar(Math.sin(time * 28) > 0 ? 4 : .4);
+        else if (i < lit) m.emissive.set(i < 3 ? 0x19ff5a : i < 6 ? 0xffc21a : 0xff2a1a).multiplyScalar(3);
+        else m.emissive.setRGB(.02, .02, .03);
+      });
+      if (launchM) { launchM.emissive.copy(accent); launchM.emissiveIntensity = armed ? 6 : 1.5 + Math.sin(time * 4) * .8; }
+      scrT -= dt;
+      if (scrT < 0) { scrT = .08; scr.draw(rpm, armed, '#' + accent.getHexString()); }
     }
-    const lamps = gantry.userData.lamps;
-    for (let j = 0; j < 5; j++) {
-      const m = lamps[j];
-      if (G > .02) m.color.copy(COL.lampGreen).multiplyScalar(1.6 * G);
-      else if (j < Math.floor(L)) m.color.copy(COL.lampRed).multiplyScalar(4.5);
-      else m.color.setRGB(.06, .012, .015);
-    }
+    // manometro NOS
+    if (bottle.visible) gauge.draw(1000 + Math.sin(time * 1.7) * 40 + (purges ? -120 : 0));
 
-    // fiammate antilag dal tubo del turbo
-    if (turbo.visible && !reduced && E < .2) {
+    // fiammate antilag dallo scarico (turbo da solo o nel bundle)
+    const near = Math.min(Math.abs(qs - 1), Math.abs(qs - 3));
+    if (turbo.visible && !reduced && E < .15 && near < .35) {
       popT -= dt;
-      const busy = S.state === 'p1' || S.state === 'p3';
-      if (popT < 0) {
-        popT = busy ? rand(.25, 1.1) : rand(1.6, 3.4);
-        if (turbo.scale.x > .4) emitFrom(turbo.userData.exhaust, busy ? 24 : 14, 5.5, .7, 0);
-      }
+      if (popT < 0) { popT = rand(.35, 1.3); emit(em.exhaust, em.exhaustDir, turbo, 22, 6, .6, 0); }
     }
-    if (pops > 0 && turbo.visible) { emitFrom(turbo.userData.exhaust, 30, 7, 1, 0); pops--; }
-    // spurgo NOS dalla valvola
-    if (bottle.visible && !reduced && bottle.scale.x > .4 && time % 3.4 < .6) emitFrom(bottle.userData.purge, 5, 4.5, .35, 1);
-    if (purges > 0 && bottle.visible) { emitFrom(bottle.userData.purge, 14, 6, .5, 1); purges--; }
+    if (pops > 0 && turbo.visible) { emit(em.exhaust, em.exhaustDir, turbo, 28, 7.5, .9, 0); pops--; }
+    // spurgo NOS
+    if (bottle.visible && !reduced && Math.abs(qs) < .35 && time % 3.4 < .6) emit(em.purge, em.purgeDir, bottle, 5, 4.5, .35, 1);
+    if (purges > 0 && bottle.visible) { emit(em.purge, em.purgeDir, bottle, 14, 6, .5, 1); purges--; }
 
-    // aggiorna particelle
     flameHot.copy(COL.white).lerp(glowC, .35);
     for (let i = 0; i < PN; i++) {
-      if (pLife[i] <= 0) { pCol[i * 3] = pCol[i * 3 + 1] = pCol[i * 3 + 2] = 0; continue; }
-      pLife[i] -= dt;
       const j = i * 3;
-      pVel[j] *= .965; pVel[j + 1] = pVel[j + 1] * .965 + dt * (pKind[i] ? .6 : 2.2); pVel[j + 2] *= .965;
+      if (pLife[i] <= 0) { pCol[j] = pCol[j + 1] = pCol[j + 2] = 0; continue; }
+      pLife[i] -= dt;
+      pVel[j] *= .965; pVel[j + 1] = pVel[j + 1] * .965 + dt * (pKind[i] ? .6 : 2); pVel[j + 2] *= .965;
       pPos[j] += pVel[j] * dt; pPos[j + 1] += pVel[j + 1] * dt; pPos[j + 2] += pVel[j + 2] * dt;
       const t = Math.max(0, pLife[i] / pMax[i]);
-      if (pKind[i]) tmpC.setRGB(.75, .9, 1).multiplyScalar(t * .55);          // nebbia bianca di N₂O
-      else if (t > .6) tmpC.copy(flameHot).lerp(accent, (1 - t) / .4).multiplyScalar(1.6);
-      else tmpC.copy(accent).multiplyScalar(1.6 * t / .6);
+      if (pKind[i]) tmpC.setRGB(.75, .88, 1).multiplyScalar(t * .5);
+      else if (t > .6) tmpC.copy(flameHot).lerp(accent, (1 - t) / .4).multiplyScalar(1.7);
+      else tmpC.copy(accent).multiplyScalar(1.7 * t / .6);
       pCol[j] = tmpC.r; pCol[j + 1] = tmpC.g; pCol[j + 2] = tmpC.b;
     }
     pGeo.attributes.position.needsUpdate = true;
     pGeo.attributes.color.needsUpdate = true;
 
-    // neve
+    // polvere
     if (!reduced) {
-      for (let i = 0; i < SN; i++) {
-        snPos[i * 3 + 1] -= snV[i] * dt;
-        snPos[i * 3] += Math.sin(time * .6 + i) * dt * .15;
-        snPos[i * 3 + 2] += wSm * dt * 30;
-        if (snPos[i * 3 + 1] < -10 || snPos[i * 3 + 2] > 8) { snPos[i * 3 + 1] = 10; snPos[i * 3 + 2] = rand(-14, 4); snPos[i * 3] = rand(-16, 16); }
+      for (let i = 0; i < DN; i++) {
+        dPos[i * 3 + 1] += dV[i] * dt;
+        dPos[i * 3] += Math.sin(time * .4 + i) * dt * .08;
+        dPos[i * 3 + 2] += wSm * dt * 30;
+        if (dPos[i * 3 + 1] > 10 || dPos[i * 3 + 2] > 8) { dPos[i * 3 + 1] = -10; dPos[i * 3 + 2] = rand(-16, 4); dPos[i * 3] = rand(-16, 16); }
       }
-      snGeo.attributes.position.needsUpdate = true;
+      dGeo.attributes.position.needsUpdate = true;
     }
 
     // camera: si allarga e trema con la velocità
-    camera.fov = 42 + wSm * 26;
+    camera.fov = 38 + wSm * 22;
     camera.updateProjectionMatrix();
-    const shake = reduced ? 0 : wSm * wSm * .06;
-    camera.position.x += ((mx * .35 + rand(-shake, shake)) - camera.position.x) * .2;
-    camera.position.y += ((-my * .2 + rand(-shake, shake)) - camera.position.y) * .2;
+    const shake = reduced ? 0 : wSm * wSm * .05;
+    camera.position.x += ((mx * .3 + rand(-shake, shake)) - camera.position.x) * .15;
+    camera.position.y += ((-my * .18 + rand(-shake, shake)) - camera.position.y) * .15;
     camera.lookAt(0, 0, -2);
 
-    bloom.strength = .45 + wSm * .5;
+    bloom.strength = .38 + wSm * .45;
     composer.render(dt);
   }
   renderer.setAnimationLoop(frame);

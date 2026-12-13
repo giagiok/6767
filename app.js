@@ -1,6 +1,7 @@
 /* =========================================================
    L'AGENZIA — negozio + animazioni
    Librerie (tutte gratis): GSAP + ScrollTrigger + SplitText + MotionPath, Lenis, Three.js
+   Tutto si muove con lo scroll (rotellina, trackpad o dito): nessun tasto da premere.
    ========================================================= */
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -10,12 +11,17 @@ const ANIM = !!G && !RM;
 if (!ANIM) document.documentElement.classList.remove('anim');
 
 /* ---------- PRODOTTI (per cambiare prezzi o testi, modifica qui) ----------
-   t = prezzo con soldi rintracciabili, n = prezzo con soldi non rintracciabili */
+   t = prezzo con soldi rintracciabili, n = prezzo con soldi non rintracciabili
+   tele = righe della scheda "telemetria" [etichetta, valore, unità, riempimento barra 0..100] */
 const P = [
-  { id: 'nos', name: 'NOS 3.0', badge: 'Terza versione', desc: 'Iniezione di N₂O con fiamme e botto, spurgo e dashboard integrata.', f: ['Getto di fiamme in apertura e chiusura', 'Max 5 secondi continui', 'Nitrous Purge System', 'Dashboard livello N₂O'], t: 15000, n: 25000 },
-  { id: 'al', name: 'Antilag 2.0', badge: 'Più risposta', desc: 'Il turbo torna a spingere senza lunghe attese.', f: ['Risposta del turbo più immediata', 'Meno attesa quando riaccelleri', 'Personalizzabile: suono, colore, fiammata', 'Durata dello scoppiettio e giri di attivazione'], t: 70000, n: 135000 },
-  { id: 'lc', name: 'Launch Control 2.0', badge: 'Più controllo', desc: 'Partenze da fermo più precise e costanti.', f: ['Partenze più precise e regolari', "Migliore gestione dell'accelerazione iniziale", 'Maggiore controllo allo scatto'], t: 30000, n: 50000 },
-  { id: 'bd', name: 'Bundle Performance', badge: 'Il massimo, insieme', desc: 'Antilag 2.0 e Launch Control 2.0 lavorano insieme e si potenziano a vicenda.', f: ['Antilag 2.0 incluso', 'Launch Control 2.0 incluso', 'Funzionamento simultaneo', 'Prestazioni amplificate'], t: 90000, n: 170000 },
+  { id: 'nos', name: 'NOS 3.0', badge: 'Terza versione', desc: 'Iniezione di N₂O con fiamme e botto, spurgo e dashboard integrata.', f: ['Getto di fiamme in apertura e chiusura', 'Max 5 secondi continui', 'Nitrous Purge System', 'Dashboard livello N₂O'], t: 15000, n: 25000,
+    tele: [['Pressione N₂O', '1050', 'psi', 82], ['Erogazione max', '5.0', 's', 100], ['Purge system', 'ON', '', 100]] },
+  { id: 'al', name: 'Antilag 2.0', badge: 'Più risposta', desc: 'Il turbo torna a spingere senza lunghe attese.', f: ['Risposta del turbo più immediata', 'Meno attesa quando riaccelleri', 'Personalizzabile: suono, colore, fiammata', 'Durata dello scoppiettio e giri di attivazione'], t: 70000, n: 135000,
+    tele: [['Pressione turbo', '1.8', 'bar', 90], ['Attivazione', '65', '% giri', 65], ['Scoppiettio', '1.2', 's', 60]] },
+  { id: 'lc', name: 'Launch Control 2.0', badge: 'Più controllo', desc: 'Partenze da fermo più precise e costanti.', f: ['Partenze più precise e regolari', "Migliore gestione dell'accelerazione iniziale", 'Maggiore controllo allo scatto'], t: 30000, n: 50000,
+    tele: [['Giri di lancio', '4500', 'rpm', 64], ['Trazione', '98', '%', 98], ['Stato', 'ARMED', '', 100]] },
+  { id: 'bd', name: 'Bundle Performance', badge: 'Il massimo, insieme', desc: 'Antilag 2.0 e Launch Control 2.0 lavorano insieme e si potenziano a vicenda.', f: ['Antilag 2.0 incluso', 'Launch Control 2.0 incluso', 'Funzionamento simultaneo', 'Prestazioni amplificate'], t: 90000, n: 170000,
+    tele: [['Antilag', '2.0', '', 100], ['Launch control', '2.0', '', 100], ['Sinergia', '100', '%', 100]] },
 ];
 const CFG_IDS = ['al', 'bd'];               // prodotti con configuratore Antilag
 const SOUNDS = ['Elegy RH8', 'Italia EffX', 'Deluxo CTX', 'Truffade Cronos'];
@@ -27,10 +33,34 @@ const COLS = [['Originale', 'linear-gradient(135deg,#ffb020,#ff5a00)', '#ff8a10'
 const defCfg = () => ({ s: 0, i: 'moderate', c: 0, f: 2.4, p: 25 });
 const cfgText = c => `Suono ${SOUNDS[c.s]}, ${INTS[c.i].n} (ALS da ${INTS[c.i].als}% giri, ${String(INTS[c.i].dur).replace('.', ',')}s), fiamma ${COLS[c.c][0].toLowerCase()} ${c.f.toFixed(1)}×, scoppiettio ${c.p}%`;
 const fmt = n => '$' + Math.round(n).toLocaleString('it-IT');
+const pad2 = n => String(n).padStart(2, '0');
 
 let scene = null;                           // API della scena 3D (se WebGL va)
-let S = { warp: 0, boost: 0, mode: 0, lights: 0, go: 0, assemble: 0, explode: 0, mx: 0, my: 0, state: 'intro' };
+let S = { q: -1, warp: 0, boost: 0, mode: 0, assemble: 0, explode: 0, mx: 0, my: 0 };
 let lenis = null;
+
+/* ---------- testo che si "decodifica" (stile terminale) ---------- */
+const GLYPHS = '▮▯/\\_-+<>=01#ABCDEFXZ$%';
+function scramble(el, text, dur = .8) {
+  if (!el) return;
+  text = text ?? el.dataset.text ?? el.textContent;
+  el.dataset.text = text;
+  if (!ANIM) { el.textContent = text; return; }
+  const t0 = performance.now(), n = text.length;
+  cancelAnimationFrame(el._raf);
+  const step = now => {
+    const p = Math.min(1, (now - t0) / (dur * 1000));
+    let out = '';
+    for (let i = 0; i < n; i++) {
+      const ch = text[i];
+      if (ch === ' ' || p * n * 1.3 - i * .3 > i * .3 + 1) out += ch;
+      else out += GLYPHS[(Math.random() * GLYPHS.length) | 0];
+    }
+    el.textContent = p >= 1 ? text : out;
+    if (p < 1) el._raf = requestAnimationFrame(step);
+  };
+  el._raf = requestAnimationFrame(step);
+}
 
 /* =========================================================
    NEGOZIO
@@ -39,8 +69,9 @@ let cart = [], mode = 't', cm = 't';
 
 $('#stage').innerHTML = P.map((p, i) => `
 <article class="panel" id="p-${p.id}" data-i="${i}" aria-labelledby="h-${p.id}"${i ? ' inert' : ''}>
+  <p class="p-idx mono pp"><b>${pad2(i + 1)}</b><i></i>${pad2(P.length)} &nbsp;// SEZ.B/${pad2(i + 1)}</p>
   <p class="badge pp">${p.badge}</p>
-  <h3 class="pp" id="h-${p.id}">${p.name}</h3>
+  <h3 class="chrome" id="h-${p.id}">${p.name}</h3>
   <p class="desc pp">${p.desc}</p>
   <ul class="feats pp">${p.f.map(x => `<li>${x}</li>`).join('')}</ul>
   ${p.id === 'bd' ? '<p class="save pp" id="save"></p>' : ''}
@@ -49,7 +80,17 @@ $('#stage').innerHTML = P.map((p, i) => `
     <button class="btn primary add mag" type="button" data-id="${p.id}">${CFG_IDS.includes(p.id) ? 'Configura e aggiungi' : 'Aggiungi al carrello'}</button>
   </div>
 </article>`).join('');
-$('#pnav').innerHTML = P.map((p, i) => `<button type="button" data-go="${i}"${i ? '' : ' aria-current="true"'}>${p.name}</button>`).join('');
+$('#pnav').innerHTML = P.map((p, i) => `<button type="button" data-go="${i}"${i ? '' : ' aria-current="true"'}><b>${pad2(i + 1)}</b>${p.name}</button>`).join('');
+
+/* scheda telemetria del prodotto attivo */
+function renderTele(i) {
+  const p = P[i];
+  scramble($('#teleH'), `TELEMETRIA // ${pad2(i + 1)}`, .6);
+  $('#teleRows').innerHTML = p.tele.map(r => `<div class="tele-row"><span>${r[0]}</span><b><span class="tv">${r[1]}</span><small>${r[2]}</small></b><s style="--v:0%"></s></div>`).join('');
+  $$('#teleRows .tv').forEach((el, j) => scramble(el, p.tele[j][1], .9));
+  requestAnimationFrame(() => requestAnimationFrame(() => $$('#teleRows s').forEach((s, j) => s.style.setProperty('--v', p.tele[j][3] + '%'))));
+}
+renderTele(0);
 
 function countTo(el, to) {
   const from = el.dataset.v ? +el.dataset.v : to;
@@ -247,7 +288,7 @@ function hideDlg(d, after) {
   d.addEventListener('click', e => { if (e.target === d) d === thx ? hideDlg(thx) : closeCfg(); });
 });
 
-/* ---------- configuratore Antilag ---------- */
+/* ---------- configuratore Antilag (Antilag 2.0 e Bundle Performance) ---------- */
 const dlg = $('#cfg');
 let st = defCfg(), editK = null, editId = null, preview = null;
 function stopSnd() {
@@ -353,34 +394,50 @@ setMode('t');
 document.body.dataset.ready = '1';
 
 /* =========================================================
+   HUD: orologio, ticker, sezione corrente
+   ========================================================= */
+$('#tick').textContent = ('LOG 0451 // N2O 1050PSI <<<< ALS ARMED // BOOST 1.8BAR // LC 4500RPM // SYNC OK // L\'AGENZIA PERFORMANCE DIVISION // ').repeat(4);
+const clock = () => { const d = new Date(); $('#hClock').textContent = `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`; };
+clock(); setInterval(clock, 1000);
+let secNow = '';
+function setSection(code, tag) {
+  if (code === secNow) return; secNow = code;
+  scramble($('#hSec'), code, .6); scramble($('#hTag'), tag, .8);
+}
+
+/* =========================================================
    SCENA 3D + ANIMAZIONI
    ========================================================= */
+const pre = { p: 0, target: 0 };
 async function loadScene() {
   try {
     const mod = await import('./scene.js');
-    scene = mod.initScene($('#gl'), { reduced: RM });
-    Object.assign(mod.S, { mode: S.mode, assemble: ANIM ? 0 : 1 });
+    Object.assign(mod.S, { mode: S.mode, assemble: ANIM ? 0 : 1, q: S.q });
     S = mod.S;
+    scene = await mod.initScene($('#gl'), { reduced: RM, onProgress: f => { pre.target = f; } });
   } catch (e) {
     console.warn('Scena 3D non disponibile, il sito funziona lo stesso.', e);
     document.body.classList.add('no-gl');
   }
+  pre.target = 1;
 }
 const timeout = ms => new Promise(r => setTimeout(r, ms));
 
-/* ---------- preloader ---------- */
+/* ---------- preloader: shift light che segue il vero caricamento dei modelli ---------- */
 const leds = $('#preLeds');
-leds.innerHTML = Array.from({ length: 12 }, (_, i) => `<b class="${i < 5 ? 'g' : i < 9 ? 'y' : 'r'}"></b>`).join('');
+leds.innerHTML = Array.from({ length: 12 }, (_, i) => `<b class="${i > 9 ? 'w' : ''}"></b>`).join('');
 const ledEls = [...leds.children];
-const pre = { p: 0 };
+let preMsg = '';
 function drawPre() {
-  $('#preRpm').textContent = Math.round(pre.p * 8000).toLocaleString('it-IT');
+  $('#preRpm').textContent = Math.round(pre.p * 100);
   const n = Math.round(pre.p * 12);
   ledEls.forEach((b, i) => b.classList.toggle('on', i < n));
+  const msg = pre.p < .35 ? 'Inizializzazione sistema' : pre.p < .8 ? 'Caricamento modelli 3D' : 'Sincronizzazione';
+  if (msg !== preMsg) { preMsg = msg; scramble($('#preT'), msg, .5); }
 }
 
 async function boot() {
-  const ready = Promise.race([loadScene(), timeout(7000)]);
+  const ready = Promise.race([loadScene(), timeout(9000)]);
   if (!ANIM) {
     await ready;
     $('#pre').remove(); document.body.classList.remove('loading');
@@ -390,8 +447,10 @@ async function boot() {
   }
   G.registerPlugin(ScrollTrigger, SplitText, MotionPathPlugin);
   ScrollTrigger.config({ ignoreMobileResize: true });
-  G.to(pre, { p: .82, duration: 1.3, ease: 'power2.out', onUpdate: drawPre });
-  await Promise.all([ready, document.fonts ? document.fonts.ready : null, timeout(1100)]);
+  const tick = () => { pre.p += (Math.max(pre.target * .97, Math.min(pre.p + .004, .3)) - pre.p) * .12; drawPre(); };
+  G.ticker.add(tick);
+  await Promise.all([ready, document.fonts ? document.fonts.ready : null, timeout(1000)]);
+  G.ticker.remove(tick);
   await G.to(pre, { p: 1, duration: .35, ease: 'power1.in', onUpdate: drawPre });
   leds.classList.add('flash');
   await timeout(260);
@@ -405,32 +464,30 @@ async function boot() {
 }
 
 function setupStatic() {
-  S.state = 'hero';
+  S.q = -1;
   const io = new IntersectionObserver(es => es.forEach(e => {
     if (!e.isIntersecting) return;
-    const id = e.target.id;
-    if (id === 'heroZone') S.state = 'hero';
-    else if (id === 'launchZone') S.state = 'launch';
-    else if (id === 'crewZone') S.state = 'crew';
-    else if (e.target.classList.contains('panel')) S.state = 'p' + e.target.dataset.i;
+    if (e.target.id === 'heroZone') S.q = -1;
+    else if (e.target.id === 'crewZone') S.q = 4;
+    else if (e.target.classList.contains('panel')) S.q = +e.target.dataset.i;
   }), { rootMargin: '-45% 0px -45% 0px' });
-  ['#heroZone', '#launchZone', '#crewZone'].forEach(s => io.observe($(s)));
+  ['#heroZone', '#crewZone'].forEach(s => io.observe($(s)));
   $$('.panel').forEach(p => { p.inert = false; io.observe(p); });
-  S.lights = 5;
 }
 
 function setupLenis() {
   if (!window.Lenis) return;
-  lenis = new Lenis({ lerp: .085, touchMultiplier: 1.4 });
+  lenis = new Lenis({ lerp: .075, wheelMultiplier: .9, touchMultiplier: 1.4 });
   lenis.on('scroll', ScrollTrigger.update);
   G.ticker.add(t => lenis.raf(t * 1000));
   G.ticker.lagSmoothing(0);
   document.addEventListener('click', e => {
     const a = e.target.closest('a[href^="#"]'); if (!a) return;
     const id = a.getAttribute('href');
-    const el = id === '#top' ? 0 : $(id); if (el === null) return;
+    let el = id === '#top' ? 0 : $(id); if (el === null) return;
     e.preventDefault();
-    lenis.scrollTo(el, { duration: 2, easing: t => 1 - Math.pow(1 - t, 4) });
+    if (id === '#acquisti' && shopST) el = shopST.start + 2;
+    lenis.scrollTo(el, { duration: 2.2, easing: t => 1 - Math.pow(1 - t, 4) });
   });
 }
 
@@ -445,11 +502,24 @@ function magnetic(b) {
   b.addEventListener('pointerleave', () => { qx(0); qy(0); });
 }
 
+/* divide un titolo cromato in lettere animabili */
+function splitChrome(el) {
+  const sp = SplitText.create(el, { type: 'words,chars', wordsClass: 'word', charsClass: 'char' });
+  el.classList.add('split');
+  G.set(sp.chars, { transformPerspective: 600, transformOrigin: '50% 100%' });
+  return sp.chars;
+}
+
+let shopST = null, titleChars = [];
 function setupMotion() {
   $$('.mag').forEach(magnetic);
+  const tele = $('#tele');
+  const tx = G.quickTo(tele, 'x', { duration: 1.4, ease: 'power3' }), ty = G.quickTo(tele, 'y', { duration: 1.4, ease: 'power3' });
   addEventListener('pointermove', e => {
     if (e.pointerType === 'touch') return;
-    G.to(S, { mx: e.clientX / innerWidth * 2 - 1, my: e.clientY / innerHeight * 2 - 1, duration: 1.2, ease: 'power2.out', overwrite: 'auto' });
+    const mx = e.clientX / innerWidth * 2 - 1, my = e.clientY / innerHeight * 2 - 1;
+    G.to(S, { mx, my, duration: 1.2, ease: 'power2.out', overwrite: 'auto' });
+    tx(mx * -14); ty(my * -10);          // la scheda telemetria fluttua in controfase
   });
 
   /* velocità dello scroll -> scie, contagiri */
@@ -464,97 +534,83 @@ function setupMotion() {
     const r = Math.round((850 + Math.max(S.warp, S.boost) * 7650) / 10) * 10;
     if (r !== lastR) { lastR = r; rpm.textContent = r.toLocaleString('it-IT'); }
   });
-
-  /* stato della scena 3D per ogni zona */
-  let prod = 0, inShop = false;
-  const setState = s => { S.state = s; };
-  const zone = (sel, s) => ScrollTrigger.create({
-    trigger: sel, start: 'top 50%', end: 'bottom 50%',
-    onToggle: self => { if (self.isActive) { inShop = sel === '#shopZone'; setState(inShop ? 'p' + prod : s); } },
-  });
+  /* barra di avanzamento della pagina */
+  G.to('#hProg', { scaleX: 1, ease: 'none', scrollTrigger: { trigger: document.body, start: 'top top', end: 'bottom bottom', scrub: .4 } });
 
   /* ---------- HERO: il turbo si smonta in vista esplosa mentre scorri ---------- */
-  const hs = { trigger: '#hero', start: 'top top', end: 'bottom top', scrub: true };
-  G.to(S, { explode: 1, ease: 'power1.inOut', scrollTrigger: { trigger: '#heroZone', start: 'top top', end: 'bottom 55%', scrub: 1 } });
-  G.to('#title', { yPercent: -40, rotateX: 40, opacity: 0, ease: 'none', transformPerspective: 900, transformOrigin: '50% 100%', scrollTrigger: { ...hs, end: 'bottom 30%' } });
-  G.to('#hero .lede, .hud', { y: -60, opacity: 0, stagger: .04, ease: 'none', scrollTrigger: { ...hs, start: '5% top', end: '55% top' } });
-  G.to('#heroCta', { autoAlpha: 0, ease: 'none', scrollTrigger: { ...hs, start: '10% top', end: '45% top' } });
+  G.to(S, { explode: 1, ease: 'power1.inOut', scrollTrigger: { trigger: '#heroZone', start: 'top top', end: 'bottom bottom', scrub: 1 } });
+  titleChars = splitChrome($('#title'));
+  const hs = { trigger: '#hero', start: 'top top', end: 'bottom top', scrub: .6 };
+  G.fromTo(titleChars, { yPercent: 0, rotateX: 0, opacity: 1, filter: 'blur(0px)' }, { yPercent: -60, rotateX: 70, opacity: 0, filter: 'blur(6px)', stagger: .02, ease: 'power1.in', immediateRender: false, scrollTrigger: { ...hs, end: 'bottom 25%' } });
+  G.fromTo('#hero .kicker, #hero .lede, #heroCta, .scroll-cue', { y: 0, opacity: 1 }, { y: -60, opacity: 0, stagger: .04, ease: 'none', immediateRender: false, scrollTrigger: { ...hs, start: '5% top', end: '55% top' } });
   const cta = $('#heroCta');
   cta.addEventListener('pointerenter', () => G.to(S, { boost: .45, duration: .5, ease: 'power2.out' }));
   cta.addEventListener('pointerleave', () => G.to(S, { boost: 0, duration: 1.2, ease: 'power2.out' }));
 
-  /* ---------- PARTENZA: semaforo comandato dallo scroll ---------- */
-  const lns = $$('.launch .ln'), go = $('.launch .go');
-  G.set(lns, { opacity: 0, yPercent: 60, rotateX: -70, transformPerspective: 800 });
-  G.set(go, { opacity: 0, scale: .4 });
-  G.timeline({
-    defaults: { ease: 'power3.out' },
-    scrollTrigger: { trigger: '#launch', start: 'top top', end: '+=260%', pin: true, scrub: .8 },
-  })
-    .to(S, { lights: 5.99, duration: 6, ease: 'none' }, 0)
-    .to(lns[0], { opacity: 1, yPercent: 0, rotateX: 0, duration: 1 }, .6)
-    .to(lns[0], { opacity: .22, duration: .8 }, 2.4)
-    .to(lns[1], { opacity: 1, yPercent: 0, rotateX: 0, duration: 1 }, 2.4)
-    .to(lns[1], { opacity: .22, duration: .8 }, 4.2)
-    .to(lns[2], { opacity: 1, yPercent: 0, rotateX: 0, duration: 1 }, 4.2)
-    .addLabel('via', 6.6)
-    .to(S, { lights: 0, duration: .01 }, 'via')
-    .to(S, { go: 1, duration: 1.4, ease: 'power2.in' }, 'via')
-    .to(S, { boost: 1, duration: .5, ease: 'power2.in' }, 'via')
-    .to(lns, { opacity: 0, scale: 1.8, yPercent: -30, duration: .8, stagger: .05, ease: 'power2.in' }, 'via')
-    .to(go, { opacity: 1, scale: 1, duration: .6, ease: 'back.out(2)' }, 'via+=.2')
-    .to(go, { scale: 4, opacity: 0, duration: 1.2, ease: 'power2.in' }, 'via+=1.4')
-    .to(S, { boost: 0, duration: 1.4, ease: 'power2.out' }, 'via+=1.4');
-
-  /* ---------- NEGOZIO: palco fisso, un prodotto alla volta ---------- */
+  /* ---------- NEGOZIO: palco fisso, i 4 prodotti scorrono col dito/rotellina ---------- */
   const panels = $$('.panel'), n = panels.length;
-  panels.forEach(p => {
-    const sp = SplitText.create(p.querySelector('h3'), { type: 'words,chars' });
-    G.set(sp.chars, { transformPerspective: 600, transformOrigin: '50% 100%' });
-    p._chars = sp.chars;
+  panels.forEach(p => { p._chars = splitChrome(p.querySelector('h3')); p._items = p.querySelectorAll('.pp'); });
+  // entrata del primo prodotto mentre arrivi al negozio
+  G.set(panels[0], { autoAlpha: 1 });
+  G.timeline({ scrollTrigger: { trigger: '#shopZone', start: 'top 70%', end: 'top top', scrub: .6 } })
+    .from('.shop-head > *', { y: 30, opacity: 0, stagger: .1, duration: .4 }, 0)
+    .from(panels[0]._chars, { yPercent: 110, rotateX: -90, opacity: 0, filter: 'blur(8px)', stagger: .02, duration: .5, ease: 'power3.out' }, .2)
+    .from(panels[0]._items, { y: 40, opacity: 0, stagger: .05, duration: .4, ease: 'power3.out' }, .3)
+    .from('#tele, #pnav', { opacity: 0, y: 30, duration: .4 }, .5);
+
+  // una timeline lunga esattamente n-1: la posizione dello scroll è il prodotto
+  const tl = G.timeline({ defaults: { ease: 'power2.out' } });
+  panels.forEach((p, i) => {
+    if (i > 0) {
+      tl.set(p, { autoAlpha: 1 }, i - .45)
+        .fromTo(p._chars, { yPercent: 110, rotateX: -90, opacity: 0, filter: 'blur(8px)' }, { yPercent: 0, rotateX: 0, opacity: 1, filter: 'blur(0px)', stagger: .012, duration: .22 }, i - .45)
+        .fromTo(p._items, { y: 46, opacity: 0 }, { y: 0, opacity: 1, stagger: .025, duration: .2 }, i - .4);
+    }
+    if (i < n - 1) {
+      tl.to(p._chars, { yPercent: -110, rotateX: 90, opacity: 0, filter: 'blur(8px)', stagger: .008, duration: .16, ease: 'power2.in' }, i + .25)
+        .to(p._items, { y: -46, opacity: 0, stagger: .015, duration: .14, ease: 'power2.in' }, i + .25)
+        .set(p, { autoAlpha: 0 }, i + .5);
+    }
   });
-  const enter = (p, dir) => {
-    G.set(p, { autoAlpha: 1 });
-    G.set(p.querySelectorAll('.pp'), { opacity: 1, y: 0 });
-    return G.timeline()
-      .fromTo(p._chars, { yPercent: 110 * dir, rotateX: -90 * dir, opacity: 0 }, { yPercent: 0, rotateX: 0, opacity: 1, duration: 1, stagger: .022, ease: 'expo.out' })
-      .fromTo(p.querySelectorAll('.pp:not(h3)'), { y: 26 * dir, opacity: 0 }, { y: 0, opacity: 1, duration: .8, stagger: .06, ease: 'power3.out' }, .1);
-  };
-  const leave = (p, dir) => G.timeline()
-    .to(p.querySelectorAll('.pp'), { y: -26 * dir, opacity: 0, duration: .26, stagger: .02, ease: 'power2.in' })
-    .set(p, { autoAlpha: 0 });
-  let cur = 0, ptl = null;
+  tl.set({}, {}, n - 1);
+  let prod = 0;
   const showProduct = i => {
-    if (i === cur) return;
-    const dir = i > cur ? 1 : -1, from = panels[cur], to = panels[i];
-    if (ptl) ptl.progress(1).kill();
-    panels.forEach((p, j) => { p.inert = j !== i; if (j !== i && j !== cur) G.set(p, { autoAlpha: 0 }); });
-    cur = i;
-    ptl = G.timeline().add(leave(from, dir)).add(enter(to, dir), '-=.04');
-    $$('#pnav button').forEach((b, j) => b.toggleAttribute('aria-current', j === i));
+    if (i === prod) return;
     prod = i;
-    if (inShop) setState('p' + i);
+    panels.forEach((p, j) => { p.inert = j !== i; });
+    $$('#pnav button').forEach((b, j) => b.toggleAttribute('aria-current', j === i));
+    renderTele(i);
+    if (scene) i === 0 ? scene.purge() : i !== 2 && scene.pop();
   };
-  G.set(panels[0].querySelectorAll('.pp'), { opacity: 0 });
-  ScrollTrigger.create({ trigger: '#acquisti', start: 'top 55%', once: true, onEnter: () => enter(panels[0], 1) });
-  G.from('.shop-head > *', { y: 30, opacity: 0, stagger: .08, duration: .9, ease: 'power3.out', scrollTrigger: { trigger: '#acquisti', start: 'top 60%' } });
-  const shopST = ScrollTrigger.create({
-    trigger: '#acquisti', start: 'top top', end: () => '+=' + innerHeight * (n - 1) * .9, pin: true,
-    snap: { snapTo: 1 / (n - 1), duration: { min: .2, max: .55 }, delay: .1, ease: 'power2.inOut' },
-    onUpdate: self => showProduct(Math.round(self.progress * (n - 1))),
+  shopST = ScrollTrigger.create({
+    trigger: '#acquisti', start: 'top top', end: () => '+=' + innerHeight * (n - 1) * 1.25, pin: true,
+    animation: tl, scrub: .7,
+    onUpdate: self => showProduct(Math.min(n - 1, Math.round(self.progress * (n - 1)))),
   });
   $$('#pnav button').forEach(b => b.onclick = () => {
     const y = shopST.start + (shopST.end - shopST.start) * (+b.dataset.go) / (n - 1) + 1;
-    lenis ? lenis.scrollTo(y, { duration: 1.2 }) : scrollTo({ top: y });
+    lenis ? lenis.scrollTo(y, { duration: 1.6 }) : scrollTo({ top: y });
   });
 
-  // le zone vanno create dopo i pin, così ScrollTrigger calcola bene le altezze
-  zone('#heroZone', 'hero'); zone('#launchZone', 'launch'); zone('#shopZone', 'p0'); zone('#crewZone', 'crew');
+  /* posizione nella storia per la scena 3D: -1 hero, 0..3 prodotti, 4 crew */
+  const qIn = ScrollTrigger.create({ trigger: '#shopZone', start: 'top bottom', end: 'top top' });
+  const qOut = ScrollTrigger.create({ trigger: '#crewZone', start: 'top bottom', end: 'top 25%' });
+  G.ticker.add(() => {
+    S.q = -1 + qIn.progress + (n - 1) * shopST.progress + qOut.progress;
+    if (S.q < -.5) setSection('SEZ.A/00', 'Performance division');
+    else if (S.q < 3.5) { const i = Math.max(0, Math.min(3, Math.round(S.q))); setSection(`SEZ.B/${pad2(i + 1)}`, P[i].name); }
+    else setSection('SEZ.C/05', 'Reclutamento');
+  });
+
+  /* ---------- testi "kicker" che si decodificano quando entrano ---------- */
+  $$('[data-scramble]').forEach(el => {
+    el.dataset.text = el.textContent;
+    ScrollTrigger.create({ trigger: el, start: 'top 90%', onEnter: () => scramble(el, null, 1.1), onEnterBack: () => scramble(el, null, .8) });
+  });
 
   /* ---------- CREW ---------- */
-  const ct = SplitText.create('.crew-t', { type: 'words,chars' });
-  G.set(ct.chars, { transformPerspective: 600, transformOrigin: '50% 100%' });
-  G.from(ct.chars, { yPercent: 120, rotateX: -100, opacity: 0, stagger: .025, ease: 'power3.out', scrollTrigger: { trigger: '#crew', start: 'top 85%', end: 'top 35%', scrub: 1 } });
+  const ct = splitChrome($('.crew-t'));
+  G.from(ct, { yPercent: 120, rotateX: -100, opacity: 0, filter: 'blur(8px)', stagger: .025, ease: 'power3.out', scrollTrigger: { trigger: '#crew', start: 'top 85%', end: 'top 35%', scrub: 1 } });
   G.from('.crew-p, .roles, .role-d, .apply > *', { y: 40, opacity: 0, stagger: .06, duration: 1, ease: 'expo.out', scrollTrigger: { trigger: '.crew-p', start: 'top 85%' } });
 
   ScrollTrigger.refresh();
@@ -562,14 +618,13 @@ function setupMotion() {
 
 /* ---------- intro dopo il preloader: il turbo si monta pezzo per pezzo ---------- */
 function intro() {
-  S.state = 'hero';
   G.fromTo(S, { boost: 1 }, { boost: 0, duration: 2.6, ease: 'power3.out' });
   G.to(S, { assemble: 1, duration: 2.6, ease: 'power3.inOut', delay: .15 });
-  const sp = SplitText.create('#title .line', { type: 'chars' });
   G.set('#title', { autoAlpha: 1 });
-  G.set(sp.chars, { transformPerspective: 700, transformOrigin: '50% 100%' });
-  G.from(sp.chars, { yPercent: 130, rotateX: -95, rotateY: 25, z: -200, stagger: .035, duration: 1.3, ease: 'expo.out', delay: .25 });
-  G.from('#hero .lede, #heroCta, .hud, .top > *', { y: 24, opacity: 0, stagger: .07, duration: 1, ease: 'power3.out', delay: .8 });
+  G.from(titleChars, { yPercent: 130, rotateX: -95, rotateY: 25, z: -200, opacity: 0, filter: 'blur(10px)', stagger: .035, duration: 1.3, ease: 'expo.out', delay: .25 });
+  G.from('#hero .lede, #heroCta, .scroll-cue, .top > *', { y: 24, opacity: 0, stagger: .07, duration: 1, ease: 'power3.out', delay: .8 });
+  scramble($('#hero .kicker'), null, 1.2);
+  setSection('SEZ.A/00', 'Performance division');
 }
 
 boot();

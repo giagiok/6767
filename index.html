@@ -4,16 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>L'Agenzia – Il futuro è tuo</title>
-<meta name="description" content="NOS 3.0, Antilag 2.0 e Launch Control 2.0. Scegli il pezzo, copia l'ordine e aprilo in un ticket sul Discord de L'Agenzia.">
-<meta name="theme-color" content="#030a1c">
+<meta name="description" content="NOS 3.0, Antilag 2.0, Launch Control 2.0 e Bundle Performance. Scegli il pezzo, copia l'ordine e aprilo in un ticket sul Discord de L'Agenzia.">
+<meta name="theme-color" content="#000000">
 <link rel="icon" href="agenzia-nobg.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Unbounded:wght@500;700;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bruno+Ace+SC&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <script>
-  /* nasconde il titolo finche' l'intro animata non parte (solo se le animazioni sono attive) */
+  /* nasconde i titoli finche' l'intro animata non parte (solo se le animazioni sono attive) */
   if(!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.classList.add('anim');
 </script>
 <script type="importmap">
@@ -35,14 +35,29 @@
 
 <!-- scena 3D di sfondo -->
 <canvas id="gl" aria-hidden="true"></canvas>
+<div class="grain" aria-hidden="true"></div>
 
-<!-- preloader: contagiri digitale + shift light -->
+<!-- preloader: shift light + avanzamento reale del caricamento dei modelli -->
 <div id="pre" role="status" aria-label="Caricamento">
   <div class="pre-in">
-    <img src="agenzia-nobg.png" alt="" class="pre-logo" width="220" height="220">
+    <img src="agenzia-nobg.png" alt="" class="pre-logo" width="200" height="200">
+    <p class="pre-t mono" id="preT">Inizializzazione sistema</p>
     <div class="pre-leds" id="preLeds" aria-hidden="true"></div>
-    <p class="pre-rpm" aria-hidden="true"><b id="preRpm">0</b> giri/min</p>
+    <p class="pre-rpm mono" aria-hidden="true"><b id="preRpm">0</b>%</p>
   </div>
+</div>
+
+<!-- interfaccia HUD fissa -->
+<div class="hudui" aria-hidden="true">
+  <i class="cn tl"></i><i class="cn tr"></i><i class="cn bl"></i><i class="cn br"></i>
+  <div class="h-sec mono"><span class="dot"></span><span id="hSec">SEZ.A/00</span><span class="h-tag" id="hTag">Performance division</span></div>
+  <div class="h-bot mono">
+    <span class="bars"></span>
+    <b class="h-clock" id="hClock">00:00:00</b>
+    <span class="h-id">L'AGENZIA / V2.0<br>IL FUTURO È TUO</span>
+  </div>
+  <div class="h-rpm mono"><span><b id="rpm">850</b> giri/min</span><span class="prog"><i id="hProg"></i></span></div>
+  <div class="h-tick mono"><span id="tick"></span></div>
 </div>
 
 <header class="top">
@@ -61,44 +76,38 @@
   <!-- HERO -->
   <div class="zone" id="heroZone">
     <section class="hero" id="hero">
-      <h1 id="title"><span class="line">Il futuro</span><span class="line">è tuo.</span></h1>
-      <p class="lede">NOS 3.0, Antilag 2.0 e Launch Control 2.0.</p>
-      <a class="btn primary mag" href="#acquisti" id="heroCta">Vai agli acquisti</a>
-      <p class="hud" aria-hidden="true"><b id="rpm">850</b> giri/min</p>
+      <p class="kicker mono" data-scramble>// L'Agenzia — Performance division</p>
+      <h1 id="title" class="chrome"><span class="line">Il futuro</span><span class="line">è tuo.</span></h1>
+      <p class="lede">NOS 3.0, Antilag 2.0, Launch Control 2.0 e il Bundle Performance.</p>
+      <a class="btn primary mag" href="#acquisti" id="heroCta"><span>Vai agli acquisti</span></a>
+      <p class="scroll-cue mono" aria-hidden="true"><i></i>Scorri</p>
     </section>
   </div>
 
-  <!-- PARTENZA: semaforo che si accende con lo scroll -->
-  <div class="zone" id="launchZone">
-    <section class="launch" id="launch" aria-label="Più risposta, più controllo, più potenza">
-      <div class="launch-in">
-        <p class="ln">Più risposta.</p>
-        <p class="ln">Più controllo.</p>
-        <p class="ln">Più potenza.</p>
-      </div>
-      <p class="go" aria-hidden="true">Via.</p>
-    </section>
-  </div>
-
-  <!-- NEGOZIO: palco fisso, i prodotti si alternano scorrendo -->
+  <!-- NEGOZIO: i quattro prodotti scorrono uno dopo l'altro -->
   <div class="zone" id="shopZone">
     <section class="shop" id="acquisti" aria-labelledby="shopT">
       <div class="shop-head">
-        <h2 id="shopT">Acquisti</h2>
+        <h2 id="shopT" class="mono">Acquisti <span>// 04 prodotti</span></h2>
         <div class="mode" role="group" aria-label="Come paghi">
           <button type="button" data-mode="t" aria-pressed="true">Rintracciabili</button>
           <button type="button" data-mode="n" aria-pressed="false">Non rintracciabili</button>
         </div>
       </div>
       <div class="stage" id="stage"></div>
-      <nav class="pnav" id="pnav" aria-label="Prodotti"></nav>
+      <aside class="tele mono" id="tele" aria-hidden="true">
+        <p class="tele-h"><span id="teleH">TELEMETRIA // 01</span><i></i></p>
+        <div class="tele-rows" id="teleRows"></div>
+      </aside>
+      <nav class="pnav mono" id="pnav" aria-label="Prodotti"></nav>
     </section>
   </div>
 
   <!-- CREW -->
   <div class="zone" id="crewZone">
     <section class="crew" id="crew" aria-labelledby="crewT">
-      <h2 class="crew-t" id="crewT">Unisciti all'Agenzia</h2>
+      <p class="kicker mono" data-scramble>// SEZ.C — Reclutamento</p>
+      <h2 class="crew-t chrome" id="crewT">Unisciti all'Agenzia</h2>
       <p class="crew-p">Scegli il ruolo, compila e incolla la candidatura in un ticket sul Discord.</p>
       <div class="roles" role="radiogroup" aria-label="Ruolo">
         <i class="role-ind" aria-hidden="true"></i>
@@ -114,8 +123,8 @@
         <label class="full">Disponibilità oraria<input id="crA" autocomplete="off" placeholder="es. tutti i giorni dalle 21 alle 24"></label>
         <label class="full">Perché vuoi entrare da noi?<textarea id="crW" rows="3" placeholder="Raccontaci perché vuoi far parte de L'Agenzia..."></textarea></label>
         <div class="row full">
-          <button type="button" class="btn primary mag" id="crewCopy">Copia candidatura</button>
-          <a class="btn ghost" href="https://discord.gg/tqvYCmZY6s" target="_blank" rel="noopener">Apri il Discord</a>
+          <button type="button" class="btn primary mag" id="crewCopy"><span>Copia candidatura</span></button>
+          <a class="btn ghost" href="https://discord.gg/tqvYCmZY6s" target="_blank" rel="noopener"><span>Apri il Discord</span></a>
         </div>
         <p class="msg full" id="crewMsg" role="status" aria-live="polite"></p>
       </form>
@@ -123,7 +132,7 @@
   </div>
 </main>
 
-<footer class="foot">
+<footer class="foot mono">
   <p>Buone Feste da tutta L'Agenzia.</p>
   <a href="https://discord.gg/tqvYCmZY6s" target="_blank" rel="noopener">Discord</a>
 </footer>
@@ -145,7 +154,7 @@
   <div class="d-foot">
     <p class="tot"><span>Totale</span><b id="total">$0</b></p>
     <label>Il tuo Discord<input id="disc" placeholder="es. marco_rossi oppure 123456789012345678" autocomplete="off"></label>
-    <button type="button" class="btn primary wide" id="checkout">Copia ordine</button>
+    <button type="button" class="btn primary wide" id="checkout"><span>Copia ordine</span></button>
     <p class="msg" id="msg" role="alert"></p>
     <p class="hint">Copia l'ordine e incollalo in un ticket sul nostro Discord.</p>
   </div>
@@ -178,8 +187,8 @@
       <label class="rng">Scoppiettio <output id="pV">25%</output><input id="rP" type="range" min="0" max="100" step="5"></label>
     </div>
     <footer class="cfg-f">
-      <button type="button" class="btn ghost" id="cfgNo">Annulla</button>
-      <button type="button" class="btn primary" id="cfgOk">Aggiungi al carrello</button>
+      <button type="button" class="btn ghost" id="cfgNo"><span>Annulla</span></button>
+      <button type="button" class="btn primary" id="cfgOk"><span>Aggiungi al carrello</span></button>
     </footer>
   </div>
 </dialog>
@@ -187,13 +196,13 @@
 <!-- ORDINE COPIATO -->
 <dialog id="thx" aria-labelledby="thxT">
   <div class="thx-in">
-    <h2 id="thxT">Ordine pronto</h2>
+    <h2 id="thxT" class="chrome">Ordine pronto</h2>
     <p id="thxMsg"></p>
     <pre id="thxRecap"></pre>
     <p class="note" id="thxExtra"></p>
     <div class="row">
-      <button type="button" class="btn ghost" id="thxAgain">Copia di nuovo</button>
-      <a class="btn primary" href="https://discord.gg/tqvYCmZY6s" target="_blank" rel="noopener">Apri il Discord</a>
+      <button type="button" class="btn ghost" id="thxAgain"><span>Copia di nuovo</span></button>
+      <a class="btn primary" href="https://discord.gg/tqvYCmZY6s" target="_blank" rel="noopener"><span>Apri il Discord</span></a>
     </div>
     <button type="button" class="x" id="thxOk" aria-label="Chiudi">×</button>
   </div>
