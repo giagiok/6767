@@ -4,7 +4,7 @@
      nos.glb   bombola NOS 3.0
      turbo.glb turbocompressore (Antilag 2.0)
      chip.glb  chip a strati luminosi col logo (Launch Control 2.0)
-     garage.glb officina in penombra che fa da sfondo
+     logo.glb  logo dell'Agenzia in 3D (mostrato come ologramma)
    Tutto è comandato dallo scroll tramite S.q:
      -1 = hero, 0..3 = i quattro prodotti, 4 = fine pagina
    ========================================================= */
@@ -232,58 +232,57 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   const draco = new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/libs/draco/gltf/');
   const loader = new GLTFLoader().setDRACOLoader(draco);
   const FLOOR = -6;
-  // la Skyline del configuratore parte subito in parallelo (non blocca l'intro)
+  // la Skyline del configuratore si carica dopo l'intro
   const car = makeCar({ scene, camera, renderer, loader, floorY: FLOOR, small: small() });
-  const files = ['nos', 'turbo', 'chip', 'garage'], prog = files.map(() => 0);
+  const files = ['nos', 'turbo', 'chip', 'logo'], prog = files.map(() => 0);
   const load = (n, i) => loader.loadAsync(`models/${n}.glb`, e => { if (e.total) { prog[i] = e.loaded / e.total; onProgress(prog.reduce((a, b) => a + b) / files.length * .9); } });
-  const [gN, gT, gC, gG] = await Promise.all(files.map(load));
+  const [gN, gT, gC, gL] = await Promise.all(files.map(load));
 
-  /* ---------- officina in penombra (1 m = 2 unità, pavimento a y = -6) ---------- */
-  const garage = gG.scene;
-  garage.scale.setScalar(2); garage.position.y = FLOOR;
-  scene.add(garage);
-  const logoTex = new THREE.TextureLoader().load('agenzia-nobg.png', t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true; });
-  logoTex.flipY = false;
-  const gm = {};
-  garage.traverse(o => {
-    if (!o.isMesh) return;
-    const m = o.material; gm[m.name] = m;
-    o.matrixAutoUpdate = false; o.updateMatrix();
-  });
-  if (gm.G_Logo) Object.assign(gm.G_Logo, { map: logoTex, emissiveMap: logoTex, alphaTest: .35, transparent: true, emissiveIntensity: 1.6 }), gm.G_Logo.emissive.set(0xffffff), gm.G_Logo.needsUpdate = true;
-  if (gm.G_LuceBianca) gm.G_LuceBianca.emissiveIntensity = .35;
-  if (gm.G_LuceCalda) gm.G_LuceCalda.emissiveIntensity = .9;
-  const neonM = gm.G_NeonBlu;
-  if (neonM) neonM.emissiveIntensity = .55;
-  const floorM = gm.G_Pavimento;
-  if (floorM && floorM.map) { floorM.map.wrapS = floorM.map.wrapT = THREE.RepeatWrapping; floorM.map.anisotropy = 8; floorM.map.needsUpdate = true; }
-  if (floorM && floorM.roughnessMap) { floorM.roughnessMap.wrapS = floorM.roughnessMap.wrapT = THREE.RepeatWrapping; floorM.roughnessMap.needsUpdate = true; }
-
-  // luce "cotta" in Blender (lightmap): ombre morbide e rimbalzi reali a costo zero
-  try {
-    const [lmTex, lmInfo] = await Promise.all([
-      new THREE.TextureLoader().loadAsync('models/garage_light.jpg'),
-      fetch('models/garage_light.json').then(r => r.json()).catch(() => ({ scale: 6 })),
-    ]);
-    lmTex.flipY = false; lmTex.colorSpace = THREE.SRGBColorSpace; lmTex.channel = 1; lmTex.anisotropy = 4;
-    for (const m of Object.values(gm)) {
-      if (m === gm.G_Logo) continue;
-      m.lightMap = lmTex; m.lightMapIntensity = Math.min(3, lmInfo.scale * .1); m.needsUpdate = true;
-    }
-  } catch (e) { console.warn('lightmap non disponibile', e); }
-
-  // riflessi "cotti" una volta sola (niente specchio ricalcolato a ogni fotogramma)
-  const cubeRT = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
-  const cubeCam = new THREE.CubeCamera(.1, 200, cubeRT);
-  cubeCam.position.set(0, FLOOR + 3, -14);
-  scene.add(cubeCam);
-  const bakeGarageEnv = () => {
-    const prevEnv = scene.environment; scene.environment = null;
-    cubeCam.update(renderer, scene);
-    scene.environment = prevEnv;
-    for (const m of Object.values(gm)) { m.envMap = cubeRT.texture; m.envMapIntensity = m === floorM ? 1.25 : .5; m.needsUpdate = true; }
-  };
-
+  /* ---------- sfondo scuro e dinamico (sobrio) ----------
+     nebulosa blu tenuissima che respira lentamente + pavimento con griglia prospettica che scorre con la pagina */
+  const bgU = { uTime: { value: 0 }, uAcc: { value: new THREE.Color('#1f6bff') }, uScroll: { value: 0 }, uMouse: { value: new THREE.Vector2() } };
+  const bg = new THREE.Mesh(new THREE.PlaneGeometry(240, 140), new THREE.ShaderMaterial({
+    uniforms: bgU, depthWrite: false, fog: false,
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: `
+      uniform float uTime; uniform vec3 uAcc; uniform float uScroll; uniform vec2 uMouse; varying vec2 vUv;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+        return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+      float fbm(vec2 p) { float v = 0., a = .5; for (int i = 0; i < 5; i++) { v += a * noise(p); p = p * 2.02 + 3.7; a *= .5; } return v; }
+      void main() {
+        vec2 p = (vUv - .5) * vec2(2.4, 1.4) + uMouse * .03;
+        float t = uTime * .025;
+        vec2 q = vec2(fbm(p * 1.3 + t), fbm(p * 1.3 - t + 4.1));
+        float n = fbm(p * 1.6 + q * 1.6 + vec2(t * 1.5, -uScroll * .6));
+        float glow = smoothstep(.5, .95, n) * (1. - smoothstep(.0, 1.25, length(p - vec2(.35, .05)))) * .75;
+        float horizon = exp(-pow((vUv.y - .36) * 7., 2.)) * .35;
+        vec3 col = vec3(.004, .006, .012) + uAcc * (glow * .16 + horizon * .07);
+        col += uAcc * .02 * (1. - smoothstep(0., .9, length(p)));
+        gl_FragColor = vec4(col, 1.);
+      }`,
+  }));
+  bg.position.set(0, 4, -75); bg.renderOrder = -10; scene.add(bg);
+  const flU = { uTime: { value: 0 }, uAcc: { value: new THREE.Color('#1f6bff') }, uScroll: { value: 0 }, uSpot: { value: new THREE.Vector2(3, 0) } };
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(240, 160), new THREE.ShaderMaterial({
+    uniforms: flU, transparent: true, depthWrite: false, fog: false,
+    vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: `
+      uniform float uTime; uniform vec3 uAcc; uniform float uScroll; uniform vec2 uSpot; varying vec3 vW;
+      float line(float x, float w) { float d = abs(fract(x) - .5); float f = fwidth(x); return 1. - smoothstep(w - f, w + f, .5 - d); }
+      void main() {
+        vec2 g = vec2(vW.x, vW.z + uScroll * 40.) / 3.;
+        float grid = max(line(g.x, .012), line(g.y, .012));
+        float dist = length(vW.xz - vec2(0., 6.));
+        float fade = smoothstep(95., 10., dist) * smoothstep(-2., 6., 12. - vW.z * .0);
+        float pool = exp(-dot(vW.xz - uSpot, vW.xz - uSpot) * .012);
+        float pulse = .75 + .25 * sin(uTime * .6 - dist * .08);
+        vec3 col = uAcc * (grid * .22 * pulse * fade + pool * .05);
+        float a = clamp(grid * .45 * fade + pool * .35 + .55 * fade, 0., 1.);
+        gl_FragColor = vec4(col + vec3(.002, .003, .006), a);
+      }`,
+  }));
+  floor.rotation.x = -Math.PI / 2; floor.position.set(0, FLOOR, -50); floor.renderOrder = -9; scene.add(floor);
   const mats = {};
   const prep = (root) => root.traverse(o => {
     if (!o.isMesh) return;
@@ -310,6 +309,30 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   const bottle = holder(gN, 3.75);
   const turbo = holder(gT, 4.3, Math.PI / 2);
   const wheel = holder(gC, 3.2);           // chip del Launch Control (nome "wheel" mantenuto per le posizioni)
+  // logo dell'Agenzia in 3D, solo olografico (come l'ologramma della Skyline)
+  const logoU = { uTime: { value: 0 }, uTop: { value: -99 }, uCol: { value: new THREE.Color('#3d86ff') } };
+  const holoMat = k => new THREE.ShaderMaterial({
+    uniforms: { ...logoU, uK: { value: k } }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending, toneMapped: false,
+    vertexShader: `varying vec3 vN; varying vec3 vV; varying float vWY;
+      void main() { vec4 wp = modelMatrix * vec4(position, 1.); vWY = wp.y; vN = normalize(mat3(modelMatrix) * normal);
+        vV = normalize(cameraPosition - wp.xyz); gl_Position = projectionMatrix * viewMatrix * wp; }`,
+    fragmentShader: `uniform float uTime; uniform float uTop; uniform vec3 uCol; uniform float uK;
+      varying vec3 vN; varying vec3 vV; varying float vWY;
+      void main() {
+        if (vWY > uTop) discard;
+        float fr = pow(1. - abs(dot(normalize(vN), normalize(vV))), 2.);
+        float scan = .62 + .38 * step(.5, fract(vWY * 16. - uTime * 1.1));
+        float fine = .86 + .14 * sin(vWY * 300. + uTime * 5.);
+        float flick = .9 + .1 * sin(uTime * 47. + vWY * 9.) * sin(uTime * 13.);
+        float edge = smoothstep(.3, 0., uTop - vWY) * 1.8;
+        vec3 col = uCol * uK * ((.5 + fr * 1.7) * scan * fine * flick + edge);
+        gl_FragColor = vec4(col, clamp((.3 + fr * .75 + edge) * uK, 0., 1.));
+      }`,
+  });
+  gL.scene.traverse(o => { if (o.isMesh) { o.material = holoMat(o.name.includes('Blu') ? 1.35 : o.name.includes('Grigio') ? 1.1 : .8); o.renderOrder = 8; } });
+  const logo = holder(gL, 3.7);
+  { const b = new THREE.Box3().setFromObject(gL.scene), sz = b.getSize(new THREE.Vector3()); logo.userData.sz = sz; }
   const byName = (g, n) => g.scene.getObjectByName(n);
 
   // etichetta, manometro
@@ -447,7 +470,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   resize();
 
   /* ---------- dove sta ogni oggetto in ogni tappa della storia ---------- */
-  // fuori scena: si allontana nella penombra del garage rimpicciolendo
+  // fuori scena: si allontana nel buio rimpicciolendo
   const H = (side = 1) => ({ x: side * 3, y: -.5, z: -22, s: .03, ry: side * 3.6, rx: .5, hid: true });
   function anchors() {
     const vh = 2 * Math.tan(THREE.MathUtils.degToRad(19)) * 9, vw = vh * camera.aspect;
@@ -456,9 +479,12 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     const f = wide ? Math.min(1, vw / 12.5, vh / 6.6) : Math.min(.66, vw / 4.6, vh / 10);
     const A = (x, y, z, s, ry, rx) => ({ x, y, z, s, ry, rx });
     return {
+      logo: {
+        '-1': wide ? A(vw * .25, .15, -.4, f, -.16, .04) : A(0, -vh * .17, -.6, f * 1.1, -.12, .04),
+        0: H(-1), 1: H(-1), 2: H(-1), 3: H(-1), 4: H(-1),
+      },
       turbo: {
-        '-1': wide ? A(vw * .27, -.3, -.5, .95 * f, -.55, -.18) : A(0, -vh * .2, -.6, f * 1.05, -.55, -.18),
-        0: H(-1), 1: A(sx, sy, 0, .98 * f, -.6, -.14), 2: H(1),
+        '-1': H(1), 0: H(-1), 1: A(sx, sy, 0, .98 * f, -.6, -.14), 2: H(1),
         3: A(sx - (wide ? 1.0 : .55), sy + (wide ? .6 : .45), -.3, .64 * f, -.75, -.16), 4: H(-1),
       },
       bottle: { '-1': H(1), 0: A(sx, sy - .05, 0, .98 * f, 0, 0), 1: H(-1), 2: H(1), 3: H(-1), 4: H(1) },
@@ -469,7 +495,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
       sx, sy,
     };
   }
-  const objs = { turbo, bottle, wheel };
+  const objs = { logo, turbo, bottle, wheel };
   const cur = {};
   for (const k in objs) cur[k] = { x: 0, y: 0, z: -30, s: .001, ry: 0, rx: 0 };
   const lerpA = (a, b, t) => {
@@ -481,7 +507,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
 
   /* ---------- loop ---------- */
   const timer = new THREE.Timer();
-  let camLook = 0, glitch = 0;
+  let camLook = 0, glitch = 0, exS = 0;
   let time = 0, wSm = 0, qs = S.q, popT = 1, hidden = false, pops = 0, purges = 0, scrT = 0, ledT = 0;
   const accent = new THREE.Color(), glowC = new THREE.Color(), flameHot = new THREE.Color(), tmpC = new THREE.Color();
   document.addEventListener('visibilitychange', () => { hidden = document.hidden; if (!hidden) timer.update(); });
@@ -522,32 +548,45 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
       o.visible = !(t.hid && c.s < .06) && hideK > .02;
     }
     // officina: la camera la percorre man mano che si scorre la pagina; la luce segue il prodotto
-    garage.position.z += ((S.page || 0) * 78 - garage.position.z) * (1 - Math.exp(-dt * 4));
+    bgU.uTime.value = flU.uTime.value = time; bgU.uScroll.value += ((S.page || 0) - bgU.uScroll.value) * (1 - Math.exp(-dt * 4)); flU.uScroll.value = bgU.uScroll.value;
+    bgU.uMouse.value.set(S.mx, S.my);
     grade.uniforms.uTime.value = time;
     glitch *= Math.exp(-dt * 3.2);
     grade.uniforms.uGlitch.value = glitch > .02 ? glitch * (.55 + .45 * Math.random()) : 0;
-    const spx = qs < -.5 ? an.turbo['-1'].x : an.sx;
+    const spx = qs < -.5 ? an.logo['-1'].x : an.sx;
     spot.position.x += (spx - spot.position.x) * k; spot.target.position.x = spot.position.x;
-    if (neonM) neonM.emissive.copy(accent);
+    bgU.uAcc.value.copy(accent); flU.uAcc.value.copy(accent);
+    flU.uSpot.value.set(spot.position.x, -2);
 
     const mx = S.mx, my = S.my, idle = reduced ? 0 : Math.sin(time * .5) * .12;
 
-    // turbo: montaggio (intro) + vista esplosa (hero)
-    const ex = S.explode * (1 - clamp01(qs + 1)) * (reduced ? 0 : 1);
-    const E = Math.max(1 - S.assemble, ex);
-    const spread = ex >= 1 - S.assemble ? 1 : .45;      // il montaggio iniziale parte da pezzi meno sparpagliati
+    // logo olografico: compare dal basso (S.assemble, legato all'intro), scorrendo si dissolve dall'alto
+    const cl0 = cur.logo, hh = logo.userData.sz.y * logo.scale.y * .5;
+    const heroOut = clamp01(S.explode * 1.15);
+    const rev = clamp01(S.assemble) * (1 - heroOut);
+    logoU.uTop.value = logo.position.y - hh - .3 + (hh * 2 + .6) * rev;
+    logoU.uTime.value = time;
+    logo.rotation.y = cl0.ry + (reduced ? 0 : Math.sin(time * .4) * .16) + mx * .3 + heroOut * 1.2;
+    logo.rotation.x = cl0.rx - my * .15;
+    logo.position.y += Math.sin(time * .8) * .06;
+
+    // turbo dell'Antilag: si smonta scorrendo dentro la sezione Antilag e si rimonta uscendo
+    // arriva montato (q = 1), si scompone continuando a scorrere, si rimonta uscendo dalla sezione
+    const exT = reduced ? 0 : smooth(clamp01((qs - .98) / .24)) * (1 - smooth(clamp01((qs - 1.34) / .2)));
+    exS += (exT - exS) * (1 - Math.exp(-dt * 6));
+    const ex = exS, E = ex;
     const nP = tParts.length;
     for (const p of tParts) {
       const e = easeInOut(clamp01(E * 1.35 - (p.d / nP) * .35));
-      p.o.position.copy(p.off).multiplyScalar(e * spread);
-      p.o.rotation.x = p.rot * e * spread; p.o.rotation.z = p.rot * .5 * e * spread;
+      p.o.position.copy(p.off).multiplyScalar(e);
+      p.o.rotation.x = p.rot * e; p.o.rotation.z = p.rot * .5 * e;
     }
     const spin = dt * (reduced ? .8 : 4 + wSm * 50);
     if (compWheel) compWheel.rotation.y += spin;
     if (compNut) compNut.rotation.y += spin;
     if (turbWheel) turbWheel.rotation.y -= spin;
     const ct = cur.turbo;
-    if (ex > 0) { turbo.scale.multiplyScalar(1 - ex * .34); turbo.position.x += ex * .4; }
+    if (ex > 0) { turbo.scale.multiplyScalar(1 - ex * .36); turbo.position.x += ex * 1.0; }
     turbo.rotation.y = ct.ry + mx * .35 - ex * .9 + idle;
     turbo.rotation.x = ct.rx - my * .2 + ex * .3;
     turbo.rotation.z = ex * .2;
@@ -634,7 +673,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   }
 
   // riflessi dell'officina e shader pronti PRIMA di mostrare il sito: niente scatti dopo
-  bakeGarageEnv();
+
   try { await Promise.race([renderer.compileAsync(scene, camera), new Promise(r => setTimeout(r, 5000))]); } catch (e) { renderer.compile(scene, camera); }
   onProgress(1);
   renderer.setAnimationLoop(frame);
@@ -649,5 +688,15 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     carBurst() { car.burst(); },
     purge() { purges = 10; },
     glitch() { glitch = 1; },
+    // posizione e misura del logo 3D sullo schermo (per il passaggio dall'intro alla pagina)
+    logoRect() {
+      const a = anchors().logo['-1'], c = cur.logo;
+      Object.assign(c, { x: a.x, y: a.y, z: a.z, s: a.s, ry: a.ry, rx: a.rx });
+      logo.position.set(a.x, a.y, a.z); logo.scale.setScalar(a.s * logo.userData.unit); logo.rotation.set(a.rx, a.ry, 0);
+      camera.updateMatrixWorld(); logo.updateMatrixWorld();
+      const p = logo.position.clone().project(camera);
+      const p2 = logo.position.clone().add(new THREE.Vector3(logo.userData.sz.x * logo.scale.x * Math.cos(a.ry) / 2, 0, 0)).project(camera);
+      return { x: (p.x * .5 + .5) * innerWidth, y: (-p.y * .5 + .5) * innerHeight, w: Math.abs(p2.x - p.x) * innerWidth };
+    },
   };
 }

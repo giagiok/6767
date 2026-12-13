@@ -350,14 +350,16 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
   }
 
   function emitFire(n, power) {
-    const len = .55 + C.f * .45;                     // lunghezza della fiammata (impostazione "Fiamma")
+    // scala della fiammata (impostazione "Fiamma" 0,5..3,5): crescita non lineare, da piccola a molto grande
+    const fs = Math.pow(C.f / 3.5, 1.35);              // 0,07 .. 1
+    const len = .25 + fs * 2.4;
     for (let k = 0; k < n; k++) {
       const p = fire.spawn();
       p.life = p.max = rand(.35, .62) * (.8 + len * .25);
       p.x = tipL.x + rand(-.02, .02); p.y = tipL.y + rand(-.02, .02); p.z = tipL.z + rand(-.02, .02);
       const sp = rand(2.2, 4.2) * len * power;
       p.vx = dirL.x * sp + rand(-.35, .35); p.vy = dirL.y * sp + rand(-.15, .45); p.vz = dirL.z * sp + rand(-.35, .35);
-      p.s0 = rand(.15, .27) * (.7 + C.f * .2);
+      p.s0 = rand(.15, .27) * (.35 + fs * 1.55);
       p.rot = rand(0, 6.28); p.vrot = rand(-2.5, 2.5);
     }
   }
@@ -418,7 +420,8 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
       if (burstLeft > 0) {
         burstLeft -= dt;
         jetTarget = 1;
-        const rate = (45 + C.f * 18) * (C.ints === 'aggressive' ? 1.25 : C.ints === 'soft' ? .8 : 1);
+        const fsr = Math.pow(C.f / 3.5, 1.35);
+        const rate = (25 + fsr * 90) * (C.ints === 'aggressive' ? 1.25 : C.ints === 'soft' ? .8 : 1);
         emitFire(Math.max(0, Math.round(rate * dt * rand(.5, 1.5))), 1);
         if (Math.random() < dt * 10) emitSparks(2);
       } else {
@@ -440,7 +443,8 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
     jetU.uTime.value = time;
     jet.visible = jetAmt > .01;
     if (jet.visible) {
-      const L = .5 + C.f * .36, W = .32 + C.f * .07;
+      const fsj = Math.pow(C.f / 3.5, 1.35);
+      const L = .22 + fsj * 2.45, W = .14 + fsj * .5;      // 0,5 = getto corto e sottile, 3,5 = getto lungo e largo
       jet.position.copy(tipL);
       jet.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), dirL);
       jet.scale.set(L, W, W);

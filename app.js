@@ -506,10 +506,29 @@ async function boot() {
   await timeout(500);
   bootLog('> benvenuto ne L\'Agenzia', '', '');
   await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-  // uscita: l'anello si allarga oltre lo schermo e il nero si dissolve
+  // uscita: l'anello si allarga oltre lo schermo e il nero si dissolve;
+  // il logo dell'intro vola dove sta il logo 3D della pagina e li' diventa ologramma
+  const img = $('.pre-logo'), tgt = scene && scene.logoRect ? scene.logoRect() : null;
+  preEl.classList.remove('ready');
   preEl.classList.add('out');
   setTimeout(() => { document.body.classList.remove('loading'); intro(); }, 380);
-  setTimeout(() => preEl.remove(), 1700);
+  if (tgt && img.animate) {
+    const r0 = img.getBoundingClientRect();
+    const s = (tgt.w / .766) / r0.width;                       // il disegno occupa il 76,6% del PNG
+    const dx = tgt.x - (r0.left + r0.width / 2), dy = tgt.y - (r0.top + r0.height / 2);
+    img.animate([{ transform: 'translate(0, 0) scale(1)' }, { transform: `translate(${dx}px, ${dy}px) scale(${s})` }],
+      { duration: 1050, easing: 'cubic-bezier(.65, 0, .25, 1)', fill: 'forwards' });
+    setTimeout(() => G.to(S, { assemble: 1, duration: 1.35, ease: 'power2.inOut' }), 780);
+    img.animate([{ opacity: 1, filter: 'blur(0px) drop-shadow(0 0 24px rgba(31,107,255,.55))' },
+                 { opacity: 0, filter: 'blur(6px) drop-shadow(0 0 40px rgba(61,134,255,.9)) brightness(1.6)' }],
+      { duration: 650, delay: 950, easing: 'ease-in', fill: 'forwards' });
+    setTimeout(() => preEl.classList.add('gone'), 1650);
+    setTimeout(() => preEl.remove(), 2300);
+  } else {
+    G.to(S, { assemble: 1, duration: 1.6, ease: 'power2.inOut', delay: .3 });
+    preEl.classList.add('gone');
+    setTimeout(() => preEl.remove(), 1700);
+  }
 }
 
 function setupStatic() {
@@ -669,7 +688,6 @@ function setupMotion() {
 /* ---------- intro dopo il preloader: il turbo si monta pezzo per pezzo ---------- */
 function intro() {
   G.fromTo(S, { boost: 1 }, { boost: 0, duration: 2.6, ease: 'power3.out' });
-  G.to(S, { assemble: 1, duration: 2.6, ease: 'power3.inOut', delay: .15 });
   G.set('#title', { autoAlpha: 1 });
   G.from(titleChars, { yPercent: 130, rotateX: -95, rotateY: 25, z: -200, opacity: 0, filter: 'blur(10px)', stagger: .035, duration: 1.3, ease: 'expo.out', delay: .25 });
   G.from('#hero .lede, #heroCta, .scroll-cue, .top > *', { y: 24, opacity: 0, stagger: .07, duration: 1, ease: 'power3.out', delay: .8 });
