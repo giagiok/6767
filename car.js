@@ -11,7 +11,6 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 
 const clamp01 = v => Math.min(1, Math.max(0, v));
 const rand = (a, b) => a + Math.random() * (b - a);
-const smoothstep01 = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
 const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
 /* atlante 2x2 di "sbuffi" morbidi e irregolari, per fuoco e fumo */
@@ -79,31 +78,13 @@ void main() {
   gl_FragColor = vec4(vColor * (.55 + t.r * .9), a);
 }`;
 
-// sbuffi di fuoco: pieni e contrastati (struttura a cavolfiore), bordi piu' scuri come nel video
-const FIRE_FS = `
-uniform sampler2D uTex;
-varying float vAlpha; varying float vRot; varying float vVar; varying vec3 vColor;
-void main() {
-  vec2 p = gl_PointCoord - .5;
-  float c = cos(vRot), s = sin(vRot);
-  p = mat2(c, -s, s, c) * p + .5;
-  if (p.x < 0. || p.x > 1. || p.y < 0. || p.y > 1.) discard;
-  vec2 off = vec2(mod(vVar, 2.), floor(vVar / 2.)) * .5;
-  vec4 t = texture2D(uTex, p * .5 + off);
-  float a = clamp(t.a * 1.6, 0., 1.) * vAlpha;
-  if (a < .01) discard;
-  float rim = smoothstep(.04, .5, t.a);
-  vec3 col = vColor * (.32 + t.r * 1.05) * mix(.42, 1., rim);
-  gl_FragColor = vec4(col, a);
-}`;
-
-function puffSystem(N, tex, additive, fireLook) {
+function puffSystem(N, tex, additive) {
   const geo = new THREE.BufferGeometry();
   const A = (n, k) => { const a = new THREE.BufferAttribute(new Float32Array(N * k), k); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(n, a); return a.array; };
   const pos = A('position', 3), col = A('aColor', 3), size = A('aSize', 1), alpha = A('aAlpha', 1), rot = A('aRot', 1), vr = A('aVar', 1);
   const mat = new THREE.ShaderMaterial({
     uniforms: { uTex: { value: tex }, uScale: { value: 1 }, uPx: { value: 800 } },
-    vertexShader: PUFF_VS, fragmentShader: fireLook ? FIRE_FS : PUFF_FS, transparent: true, depthWrite: false, toneMapped: false,
+    vertexShader: PUFF_VS, fragmentShader: PUFF_FS, transparent: true, depthWrite: false, toneMapped: false,
     blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
   });
   const pts = new THREE.Points(geo, mat);
@@ -131,41 +112,33 @@ const JET_VS = `
 varying vec2 vUv;
 void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 const JET_FS = `
-uniform float uTime; uniform float uLen; uniform float uFade; uniform float uSeed; uniform float uAsp; uniform float uOrig;
-uniform vec3 uCore; uniform vec3 uHot; uniform vec3 uMid; uniform vec3 uEnd;
+uniform float uTime; uniform float uLen; uniform float uSeed; uniform float uOrig;
+uniform vec3 uCore; uniform vec3 uMid; uniform vec3 uEnd;
 varying vec2 vUv;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }
-float fbm(vec2 p) { float v = 0., a = .5; for (int i = 0; i < 5; i++) { v += a * noise(p); p = p * 2.02 + 3.7; a *= .5; } return v; }
+float fbm(vec2 p) { float v = 0., a = .5; for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.03 + 7.1; a *= .5; } return v; }
 void main() {
+  float x = vUv.x, y = vUv.y - .5;
   if (uLen < .01) discard;
-  float x = vUv.x;                               // 0 = ugello, 1 = punta
-  float y = (vUv.y - .5) * uAsp;                 // stessa unita' di x (lunghezze della fiamma)
-  // la turbolenza scorre verso l'esterno: la fiamma "spinge" fuori dallo scarico
-  vec2 q = vec2(x * 3.2 - uTime * 3.4, y * 3.2 + uSeed);
-  float n = fbm(q);
-  float nb = fbm(vec2(x * 9. - uTime * 6.5, y * 9. - uSeed));     // grumi a cavolfiore
-  // sagoma come nel video: stretta all'uscita, si gonfia subito, pancia piena, punta arrotondata
-  float xs = x / max(uLen, .05);
-  float r = .28 * pow(sin(3.14159 * clamp(xs * .96, 0., 1.)), .62) * (.55 + .45 * smoothstep(0., .35, xs)) + .075 * (1. - xs) * smoothstep(0., .04, xs);
-  float yy = y + (n - .5) * .16 * xs;            // la fiamma ondeggia
-  float edge = abs(yy) - r * (.72 + .42 * n + .22 * nb);
-  float a = smoothstep(.008, -.035, edge);
-  a *= smoothstep(0., .025, x) * (1. - smoothstep(.86, 1.02, xs + (nb - .5) * .22));
-  a *= uFade;
-  if (a < .01) discard;
-  // temperatura: alta al centro e vicino all'ugello
-  float core = clamp(1. - abs(yy) / max(r, .001), 0., 1.);
-  float heat = clamp(core * (1.3 - xs * .6) + (nb - .5) * .4, 0., 1.);
-  vec3 col = mix(uEnd, uMid, smoothstep(.08, .45, heat));
-  col = mix(col, uHot, smoothstep(.42, .82, heat) * smoothstep(.08, .26, xs));
-  float nz = (1. - smoothstep(.1, .34, xs)) * smoothstep(.05, .45, core);
-  col = mix(col, uCore * 1.6, nz);                // bulbo viola-lilla luminoso all'ugello
-  col *= .55 + .85 * nb;                          // chiaroscuro dei grumi
-  gl_FragColor = vec4(col * (1.1 + heat * .5), min(1., a * (1. + nz * .5)));
+  float n = fbm(vec2(x * 3.2 - uTime * 7.5, y * 3.5 + uSeed));
+  float n2 = fbm(vec2(x * 7. - uTime * 13., y * 9. - uSeed * 1.7));
+  // profilo: stretto all'uscita, si gonfia, poi si sfrangia in lingue
+  float w = .09 + .4 * pow(x, .5) * (1. - smoothstep(.5, 1., x));
+  float d = abs(y + (n - .5) * .32 * x) / (w * (.65 + .7 * n2));
+  float body = smoothstep(1., .15, d);
+  float tip = 1. - smoothstep(uLen * .45, uLen, x + (n - .5) * .35);
+  float a = body * tip * smoothstep(0., .04, x);
+  if (a < .008) discard;
+  float heat = clamp(a * (1.25 - x * 1.05) * (1.15 - d * .7) + n2 * .15, 0., 1.);
+  vec3 col = mix(uEnd, uMid, smoothstep(.12, .5, heat));
+  // nucleo vicino allo scarico (blu/viola per "Originale", colore pieno per gli altri)
+  col = mix(col, uCore, smoothstep(.55, .9, heat) * (1. - smoothstep(.0, .32, x)));
+  if (uOrig > .5) col = mix(col, vec3(1., .86, .55), smoothstep(.62, .95, heat) * smoothstep(.12, .35, x));
+  gl_FragColor = vec4(col * (1.1 + heat * 1.8), a * .95);
 }`;
 
 const HOLO_VS = `
@@ -194,20 +167,17 @@ void main() {
 /* colori fiamma: nucleo, corpo, coda (Originale = come nel video: nucleo blu/viola, corpo arancio/rosa) */
 function flameColors(hex) {
   // "Originale": invariato (nucleo blu/viola, corpo arancio, coda rosa)
-  // come nel video: viola all'ugello, centro rosa caldo quasi bianco, corpo salmone/corallo, bordi rosso scuro
-  if (!hex) return { orig: true, core: new THREE.Color('#7f5cff'), hot: new THREE.Color('#ffc0bc'), mid: new THREE.Color('#ff7068'), end: new THREE.Color('#c42c48') };
+  if (!hex) return { orig: true, core: new THREE.Color('#6d5bff'), mid: new THREE.Color('#ff7a2a'), end: new THREE.Color('#ff2f6e') };
   // altri colori: tinte piene e marcate, senza velo bianco
   const m = new THREE.Color(hex);
   const hsl = {}; m.getHSL(hsl);
   const grey = hsl.s < .1;                                   // "Bianco"
-  const out = {
+  return {
     orig: false,
     core: new THREE.Color().setHSL(hsl.h, grey ? 0 : 1, grey ? .85 : Math.min(.62, hsl.l + .08)),
     mid: new THREE.Color().setHSL(hsl.h, grey ? 0 : 1, grey ? .7 : Math.max(.42, hsl.l * .95)),
     end: new THREE.Color().setHSL((hsl.h + .985) % 1, grey ? 0 : 1, grey ? .35 : Math.max(.2, hsl.l * .5)),
   };
-  out.hot = out.core.clone();
-  return out;
 }
 
 /* targa posteriore: sfondo nero, cornice cromata sottile e logo dell'Agenzia */
@@ -256,20 +226,21 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
 
   // fiamme, fumo, luce
   const tex = puffAtlas();
+  const fire = puffSystem(small ? 160 : 320, tex, true);    // palle di fuoco luminose in coda al getto
+  fire.pts.renderOrder = 13;
   // getto di fiamma: 3 piani incrociati lungo l'asse dello scarico
-  const jetU = { uTime: { value: 0 }, uLen: { value: 0 }, uFade: { value: 0 }, uSeed: { value: 0 }, uAsp: { value: .78 }, uOrig: { value: 1 },
-    uCore: { value: new THREE.Color() }, uHot: { value: new THREE.Color() }, uMid: { value: new THREE.Color() }, uEnd: { value: new THREE.Color() } };
+  const jetU = { uTime: { value: 0 }, uLen: { value: 0 }, uSeed: { value: 0 }, uOrig: { value: 1 },
+    uCore: { value: new THREE.Color() }, uMid: { value: new THREE.Color() }, uEnd: { value: new THREE.Color() } };
   const jetM = new THREE.ShaderMaterial({ uniforms: jetU, vertexShader: JET_VS, fragmentShader: JET_FS, transparent: true, depthWrite: false,
-    side: THREE.DoubleSide, toneMapped: false });
+    blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false });
   const jetG = new THREE.PlaneGeometry(1, 1, 1, 1); jetG.translate(.5, 0, 0);
-  const jet = new THREE.Mesh(jetG, jetM);
-  jet.matrixAutoUpdate = false; jet.renderOrder = 14; jet.frustumCulled = false;
+  const jet = new THREE.Group();
+  for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(jetG, jetM); m.rotation.x = i * Math.PI / 3; m.renderOrder = 14; m.frustumCulled = false; jet.add(m); }
   holder.add(jet);
-  const camL = new THREE.Vector3(), bX = new THREE.Vector3(), bY = new THREE.Vector3(), bZ = new THREE.Vector3();
-  // stato della fiammata: cresce di colpo, resta viva, poi si stacca e si spegne
-  const fl = { t: 9, dur: 0, size: 1 };
+  let jetAmt = 0, jetTarget = 0;
   const smoke = puffSystem(small ? 120 : 220, tex, false);
-  holder.add(smoke.pts);
+  const sparks = puffSystem(80, tex, true);
+  holder.add(smoke.pts, fire.pts, sparks.pts);
   const glow = new THREE.PointLight(0xff7a2a, 0, 7, 1.6);
   holder.add(glow);
   // luci dedicate all'auto: un occhio di bue dall'alto e un controluce blu
@@ -367,7 +338,7 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
   }).catch(e => console.warn('Skyline non disponibile', e)); };
 
   /* stato */
-  let on = false, a = 0, burstT = 1.2, crackT = 0, smokeT = 0, act = 0;
+  let on = false, a = 0, burstT = 1.2, burstLeft = 0, crackT = 0, smokeT = 0, act = 0;
   const C = { cols: flameColors(null), f: 2.4, p: 25, als: 65, dur: 1.2, ints: 'moderate' };
   const tmp = new THREE.Color(), white = new THREE.Color('#ffffff');
 
@@ -378,8 +349,20 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
     else { root.position.set(.8, floorY, -18); root.rotation.set(0, -2.55, 0); root.scale.setScalar(2.2); }
   }
 
-  // misure della fiammata (in metri) dall'impostazione "Fiamma" 0,5..3,5: da sbuffo corto a nuvola enorme
-  const flameSize = () => { const fs = Math.pow(C.f / 3.5, 1.3); return { fs, reach: .35 + fs * 1.25 }; };
+  function emitFire(n, power) {
+    // scala della fiammata (impostazione "Fiamma" 0,5..3,5): crescita non lineare, da piccola a molto grande
+    const fs = Math.pow(C.f / 3.5, 1.35);              // 0,07 .. 1
+    const len = .25 + fs * 2.4;
+    for (let k = 0; k < n; k++) {
+      const p = fire.spawn();
+      p.life = p.max = rand(.35, .62) * (.8 + len * .25);
+      p.x = tipL.x + rand(-.02, .02); p.y = tipL.y + rand(-.02, .02); p.z = tipL.z + rand(-.02, .02);
+      const sp = rand(2.2, 4.2) * len * power;
+      p.vx = dirL.x * sp + rand(-.35, .35); p.vy = dirL.y * sp + rand(-.15, .45); p.vz = dirL.z * sp + rand(-.35, .35);
+      p.s0 = rand(.15, .27) * (.35 + fs * 1.55);
+      p.rot = rand(0, 6.28); p.vrot = rand(-2.5, 2.5);
+    }
+  }
   function emitSmoke(n, big) {
     for (let k = 0; k < n; k++) {
       const p = smoke.spawn();
@@ -390,6 +373,17 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
       p.rot = rand(0, 6.28); p.vrot = rand(-.5, .5);
     }
   }
+  function emitSparks(n) {
+    for (let k = 0; k < n; k++) {
+      const p = sparks.spawn();
+      p.life = p.max = rand(.18, .42);
+      p.x = tipL.x; p.y = tipL.y; p.z = tipL.z;
+      const sp = rand(3, 6);
+      p.vx = dirL.x * sp + rand(-1.2, 1.2); p.vy = rand(-.3, 1.6); p.vz = dirL.z * sp + rand(-1.2, 1.2);
+      p.s0 = rand(.04, .08); p.rot = 0; p.vrot = 0;
+    }
+  }
+
   function update(dt, time) {
     const target = on ? 1 : 0;
     a += (target - a) > 0 ? dt / 2.4 : -dt / .9;
@@ -417,49 +411,68 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
     if (needHolo !== holoOn) { holoOn = needHolo; holos.forEach(h => { h.visible = needHolo; }); }
     if (shadowM) shadowM.opacity = .8 * cp;
 
-    // fiammate: solo quando l'auto è reale. Una fiammata = una sola fiamma che esplode fuori, vive e si spegne
+    // fiammate: solo quando l'auto è reale
     const real = cp > .85 && on;
-    const fire = (dur, size) => { fl.t = 0; fl.dur = dur; fl.size = size; jetU.uSeed.value = rand(0, 50); };
     if (real) {
       const every = C.ints === 'aggressive' ? [.7, 1.4] : C.ints === 'soft' ? [2, 3.2] : [1.2, 2.2];
       burstT -= dt;
-      if (burstT <= 0) { fire(C.dur * .45 + .2, 1); burstT = rand(...every) + fl.dur; emitSmoke(2, true); }
-      else if (fl.t > fl.dur + .3) {
-        // scoppiettio tra una fiammata e l'altra: brevi fiammate piccole
+      if (burstT <= 0 && burstLeft <= 0) { burstLeft = C.dur * .6 + .15; burstT = rand(...every) + burstLeft; emitSmoke(2, true); }
+      if (burstLeft > 0) {
+        burstLeft -= dt;
+        jetTarget = 1;
+        const fsr = Math.pow(C.f / 3.5, 1.35);
+        const rate = (25 + fsr * 90) * (C.ints === 'aggressive' ? 1.25 : C.ints === 'soft' ? .8 : 1);
+        emitFire(Math.max(0, Math.round(rate * dt * rand(.5, 1.5))), 1);
+        if (Math.random() < dt * 10) emitSparks(2);
+      } else {
+        jetTarget = 0;
+        // scoppiettio tra una fiammata e l'altra: brevi lingue di fuoco
         crackT -= dt;
         if (crackT <= 0) {
-          crackT = rand(.12, .4) / Math.max(.05, C.p / 100);
-          if (C.p > 0 && Math.random() < .3 + C.p / 180) fire(rand(.06, .12), rand(.3, .5));
+          crackT = rand(.08, .35) / Math.max(.05, C.p / 100);
+          if (C.p > 0 && Math.random() < .35 + C.p / 160) { jetAmt = Math.max(jetAmt, rand(.3, .55)); emitFire(Math.round(1 + C.p / 30), .5); emitSparks(Math.round(C.p / 25)); }
         }
       }
       smokeT -= dt;
       if (smokeT <= 0) { smokeT = rand(.9, 1.6); emitSmoke(1, false); }
-    }
-    fl.t += dt;
-    const { reach } = flameSize();
-    // crescita (0,09 s) -> vita con piccole pulsazioni -> distacco e spegnimento (0,22 s)
-    const grow = smoothstep01(0, .09, fl.t);
-    const out = clamp01((fl.t - fl.dur) / .22);
-    const pulse = .92 + .08 * Math.sin(time * 31) * Math.sin(time * 13 + 1.7);
-    jetU.uLen.value = fl.t > fl.dur + .22 ? 0 : grow * pulse * (1 + out * .12);
-    jetU.uFade.value = 1 - smoothstep01(0, 1, out);
+    } else jetTarget = 0;
+    // getto: sale di colpo, tremola, si spegne veloce
+    jetAmt += (jetTarget - jetAmt) * Math.min(1, dt * (jetTarget > jetAmt ? 28 : 9));
+    const flick = .78 + .22 * Math.sin(time * 37) * Math.sin(time * 23 + 1.3);
+    jetU.uLen.value = jetAmt * flick;
     jetU.uTime.value = time;
-    jet.visible = jetU.uLen.value > .01;
+    jet.visible = jetAmt > .01;
     if (jet.visible) {
-      const L = reach * fl.size, W = L * jetU.uAsp.value;
-      // base: X lungo lo scarico, Z verso la camera (ruota attorno all'asse)
-      camL.copy(camera.position); holder.worldToLocal(camL);
-      bX.copy(dirL).normalize();
-      bZ.copy(camL).sub(tipL); bZ.addScaledVector(bX, -bZ.dot(bX)).normalize();
-      bY.crossVectors(bZ, bX);
-      jet.matrix.makeBasis(bX.multiplyScalar(L), bY.multiplyScalar(W), bZ);
-      jet.matrix.setPosition(tipL);
-      jetU.uCore.value.copy(C.cols.core); jetU.uHot.value.copy(C.cols.hot); jetU.uMid.value.copy(C.cols.mid); jetU.uEnd.value.copy(C.cols.end);
+      const fsj = Math.pow(C.f / 3.5, 1.35);
+      const L = .22 + fsj * 2.45, W = .14 + fsj * .5;      // 0,5 = getto corto e sottile, 3,5 = getto lungo e largo
+      jet.position.copy(tipL);
+      jet.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), dirL);
+      jet.scale.set(L, W, W);
+      jetU.uCore.value.copy(C.cols.core); jetU.uMid.value.copy(C.cols.mid); jetU.uEnd.value.copy(C.cols.end);
       jetU.uOrig.value = C.cols.orig ? 1 : 0;
+      if (Math.random() < dt * 3) jetU.uSeed.value = rand(0, 50);
     }
 
-    // fumo (coordinate locali dell'auto, 1 = 1 metro)
+    // aggiornamento particelle (coordinate locali dell'auto, 1 = 1 metro)
+    let lit = 0;
     const cols = C.cols;
+    fire.flush((p, i, pos, col, size, alpha, rot) => {
+      p.life -= dt;
+      const t = 1 - Math.max(0, p.life) / p.max;
+      const drag = Math.pow(.06, dt);
+      p.vx *= drag; p.vy = p.vy * drag + dt * 1.1; p.vz *= drag;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.rot += p.vrot * dt;
+      if (t < .14) { tmp.copy(cols.core); if (cols.orig) tmp.lerp(white, .35 * (1 - t / .14)); }
+      else if (t < .45) tmp.copy(cols.core).lerp(cols.mid, (t - .14) / .31);
+      else tmp.copy(cols.mid).lerp(cols.end, (t - .45) / .55);
+      const k = cols.orig ? 1.05 + (t < .14 ? .7 : 0) : 1.15 + (t < .14 ? .25 : 0);
+      col[i * 3] = tmp.r * k; col[i * 3 + 1] = tmp.g * k; col[i * 3 + 2] = tmp.b * k;
+      pos[i * 3] = p.x; pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = p.z;
+      size[i] = p.s0 * (.4 + 2.2 * (1 - Math.pow(1 - t, 2.2)));
+      alpha[i] = Math.min(1, t * 14) * Math.pow(1 - t, 1.8) * .42;
+      rot[i] = p.rot;
+      lit += alpha[i];
+    });
     smoke.flush((p, i, pos, col, size, alpha, rot) => {
       p.life -= dt;
       const t = 1 - Math.max(0, p.life) / p.max;
@@ -472,14 +485,23 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
       alpha[i] = Math.min(1, t * 6) * Math.pow(1 - t, 1.6) * .08;
       rot[i] = p.rot;
     });
+    sparks.flush((p, i, pos, col, size, alpha, rot) => {
+      p.life -= dt;
+      const t = 1 - Math.max(0, p.life) / p.max;
+      p.vy -= dt * 6;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      tmp.copy(cols.orig ? white : cols.core).lerp(cols.mid, t);
+      col[i * 3] = tmp.r * 3; col[i * 3 + 1] = tmp.g * 3; col[i * 3 + 2] = tmp.b * 3;
+      pos[i * 3] = p.x; pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = p.z;
+      size[i] = p.s0; alpha[i] = 1 - t; rot[i] = 0;
+    });
     // pixel per metro, per dare alle particelle una misura reale
     const px = renderer.getDrawingBufferSize(new THREE.Vector2()).y / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
-    for (const s of [smoke]) { s.mat.uniforms.uPx.value = px; s.mat.uniforms.uScale.value = root.scale.x; }
+    for (const s of [fire, smoke, sparks]) { s.mat.uniforms.uPx.value = px; s.mat.uniforms.uScale.value = root.scale.x; }
     // la fiammata illumina paraurti e pavimento
-    act += (Math.min(1, jetU.uLen.value * jetU.uFade.value * fl.size) - act) * Math.min(1, dt * 18);
-    glow.position.set(tipL.x + reach * fl.size * .45, tipL.y - .1, tipL.z); glow.distance = 4 + reach * 3;
-    glow.color.copy(cols.mid).lerp(cols.hot, .25);
-    glow.intensity = act * 45;
+    act += (Math.min(1, lit / 10 + jetAmt * .8) - act) * Math.min(1, dt * 14);
+    glow.color.copy(cols.mid);
+    glow.intensity = act * 35;
     return a;
   }
 
@@ -492,8 +514,8 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
       const prevF = C.f, prevC = C.colHex;
       Object.assign(C, o);
       C.cols = flameColors(o.colHex);
-      if (on && a > .9 && (prevF !== C.f || prevC !== o.colHex)) burstT = 0;
+      if (on && a > .9 && (prevF !== C.f || prevC !== o.colHex)) { burstT = 0; burstLeft = 0; }
     },
-    burst() { burstT = 0; },
+    burst() { burstT = 0; burstLeft = 0; },
   };
 }
