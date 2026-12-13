@@ -169,10 +169,16 @@ function flyToCart(from) {
   const x0 = a.left + a.width / 2, y0 = a.top + a.height / 2, x1 = b.left + b.width / 2, y1 = b.top + b.height / 2;
   const d = document.createElement('i'); d.className = 'fly'; document.body.appendChild(d);
   G.set(d, { x: x0, y: y0 });
+  // arco che resta sempre dentro lo schermo e atterra esattamente sull'icona del carrello
+  const cx = x0 + (x1 - x0) * .35, cy = Math.max(y1 + 70, Math.min(y0, y1 + (y0 - y1) * .25));
   G.to(d, {
-    duration: .8, ease: 'power2.in',
-    motionPath: { path: [{ x: x0, y: y0 }, { x: (x0 + x1) / 2 - 80, y: Math.min(y0, y1) - 180 }, { x: x1, y: y1 }], curviness: 1.3 },
-    scale: .5, onComplete: () => { d.remove(); bump(); },
+    duration: .85, ease: 'power2.inOut',
+    motionPath: { path: [{ x: x0, y: y0 }, { x: cx, y: cy }, { x: x1, y: y1 }], curviness: 1.1 },
+    scale: .6,
+    onComplete: () => {
+      bump();
+      G.to(d, { scale: 2.6, opacity: 0, duration: .35, ease: 'power2.out', onComplete: () => d.remove() });
+    },
   });
 }
 

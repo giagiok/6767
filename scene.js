@@ -14,6 +14,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { makeCar } from './car.js';
 
@@ -258,27 +259,78 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   if (floorM && floorM.map) { floorM.map.wrapS = floorM.map.wrapT = THREE.RepeatWrapping; floorM.map.anisotropy = 8; floorM.map.needsUpdate = true; }
   if (floorM && floorM.roughnessMap) { floorM.roughnessMap.wrapS = floorM.roughnessMap.wrapT = THREE.RepeatWrapping; floorM.roughnessMap.needsUpdate = true; }
 
-  // fumo bianco leggero sospeso nell'officina + coni di luce sotto le lampade
+  // luce "cotta" in Blender (lightmap): ombre morbide e rimbalzi reali a costo zero
+  try {
+    const [lmTex, lmInfo] = await Promise.all([
+      new THREE.TextureLoader().loadAsync('models/garage_light.jpg'),
+      fetch('models/garage_light.json').then(r => r.json()).catch(() => ({ scale: 6 })),
+    ]);
+    lmTex.flipY = false; lmTex.colorSpace = THREE.SRGBColorSpace; lmTex.channel = 1; lmTex.anisotropy = 4;
+    for (const m of Object.values(gm)) {
+      if (m === gm.G_Logo) continue;
+      m.lightMap = lmTex; m.lightMapIntensity = Math.min(3, lmInfo.scale * .1); m.needsUpdate = true;
+    }
+  } catch (e) { console.warn('lightmap non disponibile', e); }
+
+  // nebbia cinematografica lungo l'officina: 70 banchi di nebbia in UNA sola chiamata di disegno,
+  // animati sulla GPU (nessun costo per il processore)
   const hazeTex = (() => {
     const c = document.createElement('canvas'); c.width = c.height = 256;
     const x = c.getContext('2d');
-    for (let i = 0; i < 60; i++) {
-      const a = Math.random() * 6.28, d = Math.random() * 70, px = 128 + Math.cos(a) * d, py = 128 + Math.sin(a) * d, r = 30 + Math.random() * 60;
+    for (let i = 0; i < 90; i++) {
+      const a = Math.random() * 6.28, d = Math.random() * 80, px = 128 + Math.cos(a) * d, py = 128 + Math.sin(a) * d, r = 20 + Math.random() * 55;
       const g = x.createRadialGradient(px, py, 0, px, py, r);
-      g.addColorStop(0, 'rgba(255,255,255,.12)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      g.addColorStop(0, 'rgba(255,255,255,.14)'); g.addColorStop(1, 'rgba(255,255,255,0)');
       x.fillStyle = g; x.fillRect(0, 0, 256, 256);
     }
     return new THREE.CanvasTexture(c);
   })();
-  const hazeM = new THREE.SpriteMaterial({ map: hazeTex, color: 0xdfe6f2, transparent: true, opacity: .05, depthWrite: false, fog: true });
-  const haze = [];
-  for (let i = 0; i < (small() ? 14 : 26); i++) {
-    const s = new THREE.Sprite(hazeM);
-    s.position.set(rand(-9, 9), rand(.4, 3.2), rand(-6, 54));
-    s.scale.setScalar(rand(5, 9));
-    s.userData.v = rand(.05, .14); s.userData.ph = rand(0, 6.28);
-    garage.add(s); haze.push(s);
+  const fogU = { uTex: { value: hazeTex }, uTime: { value: 0 }, uCol: { value: new THREE.Color('#cfd8e8') }, uOp: { value: .028 }, uScale: { value: 2 } };
+  const fogM = new THREE.ShaderMaterial({
+    uniforms: fogU, transparent: true, depthWrite: false,
+    vertexShader: `
+      attribute float aBright; attribute float aSeed;
+      uniform float uTime; uniform float uScale;
+      varying vec2 vUv; varying float vB; varying float vFade; varying float vSeed;
+      void main() {
+        vUv = uv; vB = aBright; vSeed = aSeed;
+        vec4 c = instanceMatrix * vec4(0., 0., 0., 1.);
+        c.x += sin(uTime * .045 + aSeed * 6.) * .9;
+        c.y += sin(uTime * .06 + aSeed * 3.) * .12;
+        vec4 mv = modelViewMatrix * c;
+        mv.xy += position.xy * length(instanceMatrix[0].xyz) * uScale;
+        vFade = smoothstep(2.5, 14., -mv.z) * (1. - smoothstep(70., 120., -mv.z));
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      uniform sampler2D uTex; uniform float uTime; uniform vec3 uCol; uniform float uOp;
+      varying vec2 vUv; varying float vB; varying float vFade; varying float vSeed;
+      void main() {
+        vec2 p = vUv - .5;
+        float a = smoothstep(.5, .08, length(p));
+        vec2 q = .18 + vUv * .64 + vec2(sin(uTime * .03 + vSeed) , cos(uTime * .02 + vSeed * 2.)) * .08;
+        float n = texture2D(uTex, q).a * 2.4;
+        float d = a * n * vB * vFade * uOp;
+        if (d < .002) discard;
+        gl_FragColor = vec4(uCol * (.75 + vB * .5), d);
+      }`,
+  });
+  const NF = small() ? 40 : 70;
+  const fogMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), fogM, NF);
+  const fB = new Float32Array(NF), fS = new Float32Array(NF), dm = new THREE.Object3D();
+  for (let i = 0; i < NF; i++) {
+    const ground = i < NF * .35;                      // una parte resta bassa, a filo pavimento
+    const yb = rand(-6, 56);
+    dm.position.set(rand(-9.5, 9.5), ground ? rand(.15, .6) : rand(.9, 4.2), -yb);
+    dm.scale.setScalar(ground ? rand(7, 13) : rand(5, 10));
+    dm.updateMatrix(); fogMesh.setMatrixAt(i, dm.matrix);
+    const nearLamp = Math.abs(((yb - 4) % 8 + 8) % 8 - 0) < 2.2;
+    fB[i] = (ground ? .8 : .55) * (nearLamp ? 1.45 : 1) * rand(.7, 1.15); fS[i] = rand(0, 10);
   }
+  fogMesh.geometry.setAttribute('aBright', new THREE.InstancedBufferAttribute(fB, 1));
+  fogMesh.geometry.setAttribute('aSeed', new THREE.InstancedBufferAttribute(fS, 1));
+  fogMesh.frustumCulled = false; fogMesh.renderOrder = 5;
+  garage.add(fogMesh);
   const shaftTex = (() => {
     const c = document.createElement('canvas'); c.width = 4; c.height = 128;
     const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 128);
@@ -414,18 +466,39 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   scene.add(new THREE.Points(dGeo, dMat));
 
   /* ---------- post-processing ---------- */
-  const composer = new EffectComposer(renderer);
+  // antialiasing reale anche con gli effetti (il canvas da solo lo perde dentro al compositore)
+  const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { samples: small() ? 0 : 4, type: THREE.HalfFloatType }));
   composer.addPass(new RenderPass(scene, camera));
   // soglia alta: brillano solo fiamme, LED e display, non i riflessi del metallo
   const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), .3, .4, .97);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
+  // grading cinematografico finale: curva di contrasto, neri freddi, vignetta, grana e leggera aberrazione ai bordi
+  const grade = new ShaderPass({
+    uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: `
+      uniform sampler2D tDiffuse; uniform float uTime; uniform vec2 uRes; varying vec2 vUv;
+      float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      void main() {
+        vec2 c = vUv - .5; float r2 = dot(c, c);
+        vec2 off = c * r2 * .0065;
+        vec3 col = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);
+        col = mix(col, col * col * (3. - 2. * col), .32);
+        col += vec3(0., .003, .01) * (1. - col);
+        col *= 1. - smoothstep(.12, .75, r2) * .55;
+        col += (h(vUv * uRes + fract(uTime) * 91.7) - .5) * .028;
+        gl_FragColor = vec4(col, 1.);
+      }`,
+  });
+  composer.addPass(grade);
 
   function resize() {
     const w = innerWidth, h = innerHeight;
     camera.aspect = w / h; camera.updateProjectionMatrix();
     renderer.setSize(w, h, false); composer.setSize(w, h);
     bloom.resolution.set(w / 2, h / 2);
+    grade.uniforms.uRes.value.set(w, h);
   }
   addEventListener('resize', resize);
   resize();
@@ -507,8 +580,8 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     }
     // officina: la camera la percorre man mano che si scorre la pagina; la luce segue il prodotto
     garage.position.z += ((S.page || 0) * 78 - garage.position.z) * (1 - Math.exp(-dt * 4));
-    for (const s of haze) { s.position.x += Math.sin(time * .07 + s.userData.ph) * dt * s.userData.v; s.position.y += Math.cos(time * .05 + s.userData.ph) * dt * .03; }
-    hazeM.rotation += dt * .006;
+    fogU.uTime.value = time;
+    grade.uniforms.uTime.value = time;
     const spx = qs < -.5 ? an.turbo['-1'].x : an.sx;
     spot.position.x += (spx - spot.position.x) * k; spot.target.position.x = spot.position.x;
     if (neonM) neonM.emissive.copy(accent);
@@ -622,6 +695,8 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   try { await Promise.race([renderer.compileAsync(scene, camera), new Promise(r => setTimeout(r, 5000))]); } catch (e) { renderer.compile(scene, camera); }
   onProgress(1);
   renderer.setAnimationLoop(frame);
+  // la Skyline si carica a intro finita, quando il browser e' libero (l'intro non deve rallentare)
+  setTimeout(() => (window.requestIdleCallback || (f => setTimeout(f, 1)))(() => car.load(), { timeout: 3000 }), 4200);
 
   return {
     S,

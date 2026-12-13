@@ -70,14 +70,15 @@ main, .foot { position: relative; z-index: 1; }
 /* grana da pellicola + vignetta */
 .grain { position: fixed; inset: 0; z-index: 2; pointer-events: none; opacity: .035;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
-body::after { content: ''; position: fixed; inset: 0; z-index: 2; pointer-events: none; background: radial-gradient(120% 90% at 50% 45%, transparent 55%, rgba(0, 0, 0, .85)); }
+/* grana e vignetta ora sono nello shader finale della scena 3D */
+.grain { display: none; }
 
 /* lampo di colore quando cambi modalità di pagamento */
 .flash { position: fixed; inset: 0; z-index: 30; pointer-events: none; background: radial-gradient(circle at var(--x, 50%) var(--y, 50%), var(--acc) 0, transparent 60%); opacity: 0; mix-blend-mode: screen; }
 
 /* ---------- preloader ---------- */
 /* ---------- intro: anello di caricamento + logo (animazioni CSS sulla GPU: fluide anche mentre si caricano i modelli) ---------- */
-#pre { position: fixed; inset: 0; z-index: 90; background: #000; display: grid; place-items: center; transition: background-color .9s cubic-bezier(.6, 0, .2, 1), opacity .5s ease .6s; }
+#pre { position: fixed; inset: 0; z-index: 90; background: #000; display: grid; place-items: center; contain: strict; transition: background-color .9s cubic-bezier(.6, 0, .2, 1), opacity .5s ease .6s; }
 #pre::before { content: ''; position: absolute; inset: 0; background: radial-gradient(42% 42% at 50% 50%, color-mix(in srgb, var(--acc) 16%, transparent), transparent 70%); opacity: 0; transition: opacity 1.4s ease; }
 #pre.on::before { opacity: 1; }
 .boot { position: relative; width: min(300px, 70vw); aspect-ratio: 1; display: grid; place-items: center; will-change: transform, opacity; }
@@ -85,13 +86,13 @@ body::after { content: ''; position: fixed; inset: 0; z-index: 2; pointer-events
 .boot-ring circle { fill: none; }
 .r-track { stroke: rgba(127, 178, 255, .12); stroke-width: 1.5; }
 .r-prog { stroke: var(--acc2); stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 653.5; stroke-dashoffset: 653.5; filter: drop-shadow(0 0 6px var(--acc)); transition: stroke-dashoffset .35s ease-out; }
-.r-dash { stroke: rgba(201, 206, 217, .35); stroke-width: 1; stroke-dasharray: 2 9; transform-origin: 120px 120px; animation: spin 18s linear infinite; }
-.r-inner { stroke: rgba(127, 178, 255, .18); stroke-width: 1; stroke-dasharray: 60 40 10 40; transform-origin: 120px 120px; animation: spin 9s linear infinite reverse; }
+.r-dash { will-change: transform; stroke: rgba(201, 206, 217, .35); stroke-width: 1; stroke-dasharray: 2 9; transform-origin: 120px 120px; animation: spin 18s linear infinite; }
+.r-inner { will-change: transform; stroke: rgba(127, 178, 255, .18); stroke-width: 1; stroke-dasharray: 60 40 10 40; transform-origin: 120px 120px; animation: spin 9s linear infinite reverse; }
 @keyframes spin { to { transform: rotate(360deg); } }
-.boot-ring { opacity: 0; transform: rotate(-90deg) scale(.6); transition: opacity .8s ease, transform 1.2s cubic-bezier(.16, 1, .3, 1); }
+.boot-ring { will-change: transform, opacity; opacity: 0; transform: rotate(-90deg) scale(.6); transition: opacity .8s ease, transform 1.2s cubic-bezier(.16, 1, .3, 1); }
 #pre.on .boot-ring { opacity: 1; transform: rotate(-90deg) scale(1); }
 .boot-logo { position: relative; width: 58%; aspect-ratio: 1; }
-.boot-logo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.boot-logo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; will-change: transform, opacity, filter; backface-visibility: hidden; }
 .pre-logo { opacity: 0; transform: scale(1.18); filter: blur(10px) drop-shadow(0 0 24px color-mix(in srgb, var(--acc) 55%, transparent)); transition: opacity 1s ease .25s, transform 1.4s cubic-bezier(.16, 1, .3, 1) .25s, filter 1.1s ease .25s; }
 #pre.on .pre-logo { opacity: 1; transform: none; filter: blur(0) drop-shadow(0 0 24px color-mix(in srgb, var(--acc) 55%, transparent)); }
 .ghost { opacity: 0; mix-blend-mode: screen; }

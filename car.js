@@ -107,6 +107,40 @@ function puffSystem(N, tex, additive) {
   };
 }
 
+/* ---------- getto di fiamma: shader con rumore animato (lingue di fuoco, gradiente di temperatura) ---------- */
+const JET_VS = `
+varying vec2 vUv;
+void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+const JET_FS = `
+uniform float uTime; uniform float uLen; uniform float uSeed; uniform float uOrig;
+uniform vec3 uCore; uniform vec3 uMid; uniform vec3 uEnd;
+varying vec2 vUv;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+float fbm(vec2 p) { float v = 0., a = .5; for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.03 + 7.1; a *= .5; } return v; }
+void main() {
+  float x = vUv.x, y = vUv.y - .5;
+  if (uLen < .01) discard;
+  float n = fbm(vec2(x * 3.2 - uTime * 7.5, y * 3.5 + uSeed));
+  float n2 = fbm(vec2(x * 7. - uTime * 13., y * 9. - uSeed * 1.7));
+  // profilo: stretto all'uscita, si gonfia, poi si sfrangia in lingue
+  float w = .09 + .4 * pow(x, .5) * (1. - smoothstep(.5, 1., x));
+  float d = abs(y + (n - .5) * .32 * x) / (w * (.65 + .7 * n2));
+  float body = smoothstep(1., .15, d);
+  float tip = 1. - smoothstep(uLen * .45, uLen, x + (n - .5) * .35);
+  float a = body * tip * smoothstep(0., .04, x);
+  if (a < .008) discard;
+  float heat = clamp(a * (1.25 - x * 1.05) * (1.15 - d * .7) + n2 * .15, 0., 1.);
+  vec3 col = mix(uEnd, uMid, smoothstep(.12, .5, heat));
+  // nucleo vicino allo scarico (blu/viola per "Originale", colore pieno per gli altri)
+  col = mix(col, uCore, smoothstep(.55, .9, heat) * (1. - smoothstep(.0, .32, x)));
+  if (uOrig > .5) col = mix(col, vec3(1., .86, .55), smoothstep(.62, .95, heat) * smoothstep(.12, .35, x));
+  gl_FragColor = vec4(col * (1.1 + heat * 1.8), a * .95);
+}`;
+
 const HOLO_VS = `
 varying vec3 vN; varying vec3 vV; varying float vWY;
 void main() {
@@ -146,6 +180,36 @@ function flameColors(hex) {
   };
 }
 
+/* targa posteriore: sfondo nero, cornice cromata sottile e logo dell'Agenzia */
+function makePlate() {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
+  const x = c.getContext('2d');
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  const draw = img => {
+    x.fillStyle = '#050608'; x.fillRect(0, 0, 1024, 512);
+    const g = x.createLinearGradient(0, 0, 0, 512);
+    g.addColorStop(0, '#f2f5fa'); g.addColorStop(.5, '#7d8796'); g.addColorStop(1, '#dfe6f2');
+    x.lineWidth = 14; x.strokeStyle = g; x.beginPath(); x.roundRect(14, 14, 996, 484, 34); x.stroke();
+    x.fillStyle = '#9aa3b2';
+    for (const [bx, by] of [[110, 70], [914, 70]]) { x.beginPath(); x.arc(bx, by, 16, 0, 6.29); x.fill(); }
+    if (img) {
+      const s = Math.min(760 / img.width, 400 / img.height) * 1.25;
+      x.drawImage(img, 512 - img.width * s / 2, 266 - img.height * s / 2, img.width * s, img.height * s);
+    }
+    tex.needsUpdate = true;
+  };
+  draw(null);
+  const im = new Image(); im.onload = () => draw(im); im.src = 'agenzia-nobg.png';
+  const m = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: .18, roughness: .32, metalness: .25, name: 'Targa' });
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(.4, .2), m);
+  plate.name = 'Targa';
+  // coordinate glTF dell'auto: x = lunghezza (posteriore a +3.26 m), y = altezza, z = lato
+  plate.position.set(3.25, .74, 0);
+  plate.rotation.y = Math.PI / 2;
+  return plate;
+}
+
 export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY, small }) {
   const root = new THREE.Group();
   root.visible = false;
@@ -162,8 +226,18 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
 
   // fiamme, fumo, luce
   const tex = puffAtlas();
-  const fire = puffSystem(small ? 260 : 520, tex, false);   // sbuffi "pieni" come nel video
+  const fire = puffSystem(small ? 160 : 320, tex, true);    // palle di fuoco luminose in coda al getto
   fire.pts.renderOrder = 13;
+  // getto di fiamma: 3 piani incrociati lungo l'asse dello scarico
+  const jetU = { uTime: { value: 0 }, uLen: { value: 0 }, uSeed: { value: 0 }, uOrig: { value: 1 },
+    uCore: { value: new THREE.Color() }, uMid: { value: new THREE.Color() }, uEnd: { value: new THREE.Color() } };
+  const jetM = new THREE.ShaderMaterial({ uniforms: jetU, vertexShader: JET_VS, fragmentShader: JET_FS, transparent: true, depthWrite: false,
+    blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false });
+  const jetG = new THREE.PlaneGeometry(1, 1, 1, 1); jetG.translate(.5, 0, 0);
+  const jet = new THREE.Group();
+  for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(jetG, jetM); m.rotation.x = i * Math.PI / 3; m.renderOrder = 14; m.frustumCulled = false; jet.add(m); }
+  holder.add(jet);
+  let jetAmt = 0, jetTarget = 0;
   const smoke = puffSystem(small ? 120 : 220, tex, false);
   const sparks = puffSystem(80, tex, true);
   holder.add(smoke.pts, fire.pts, sparks.pts);
@@ -174,11 +248,13 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
   const back = new THREE.PointLight(0x2f6bff, 0, 40, 1.6);
   scene.add(key, key.target, back);
 
-  // caricamento in background dell'auto
+  // caricamento dell'auto: parte DOPO l'intro (load), cosi' l'intro resta fluida
   const loader = sharedLoader || new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/libs/draco/gltf/'));
-  loader.loadAsync('models/skyline.glb').then(g => {
+  let loading = false, shadowM = null;
+  const startLoad = () => { if (loading) return; loading = true; loader.loadAsync('models/skyline.glb').then(g => {
     const car = g.scene;
     holder.add(car);
+    car.add(makePlate());
     const mats = new Set(), meshes = [];
     car.traverse(o => { if (o.isMesh) meshes.push(o); });
     for (const o of meshes) {          // prima raccolgo, poi aggiungo le copie-ologramma
@@ -245,12 +321,21 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
     if (ex) tipL.copy(ex.position);
     if (ex && exDir) dirL.copy(exDir.position).sub(ex.position).normalize();
     glow.position.copy(tipL).addScaledVector(dirL, .5);
+    // ombra di contatto morbida sotto l'auto
+    const sc = document.createElement('canvas'); sc.width = 256; sc.height = 128;
+    const sx = sc.getContext('2d'), sg = sx.createRadialGradient(128, 64, 6, 128, 64, 126);
+    sg.addColorStop(0, 'rgba(0,0,0,.95)'); sg.addColorStop(.55, 'rgba(0,0,0,.6)'); sg.addColorStop(1, 'rgba(0,0,0,0)');
+    sx.setTransform(1, 0, 0, .5, 0, 32); sx.fillStyle = sg; sx.fillRect(0, -64, 256, 256);
+    shadowM = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc), transparent: true, depthWrite: false, opacity: 0, color: 0x000000 });
+    shadowM.map.colorSpace = THREE.SRGBColorSpace;
+    const sh = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 2.7), shadowM);
+    sh.rotation.x = -Math.PI / 2; sh.position.y = .012; sh.renderOrder = 2; car.add(sh);
     // shader compilati subito (auto reale + ologramma + fiamme): al clic non c'e' nessuno scatto
     placement(); root.visible = true; holos.forEach(h => { h.visible = true; });
     const done = () => { root.visible = false; holos.forEach(h => { h.visible = false; }); holoOn = false; ready = true; };
     const comp = renderer.compileAsync ? renderer.compileAsync(root, camera, scene) : Promise.resolve(renderer.compile(root, camera, scene));
     Promise.race([comp, new Promise(r => setTimeout(r, 4000))]).then(done, done);
-  }).catch(e => console.warn('Skyline non disponibile', e));
+  }).catch(e => console.warn('Skyline non disponibile', e)); };
 
   /* stato */
   let on = false, a = 0, burstT = 1.2, burstLeft = 0, crackT = 0, smokeT = 0, act = 0;
@@ -322,6 +407,7 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
     // a trasformazione finita l'ologramma non serve: niente doppio disegno
     const needHolo = U.uCut.value < maxY + .3 && holoU.uHolo.value > minY;
     if (needHolo !== holoOn) { holoOn = needHolo; holos.forEach(h => { h.visible = needHolo; }); }
+    if (shadowM) shadowM.opacity = .8 * cp;
 
     // fiammate: solo quando l'auto è reale
     const real = cp > .85 && on;
@@ -331,19 +417,36 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
       if (burstT <= 0 && burstLeft <= 0) { burstLeft = C.dur * .6 + .15; burstT = rand(...every) + burstLeft; emitSmoke(2, true); }
       if (burstLeft > 0) {
         burstLeft -= dt;
-        const rate = (120 + C.f * 40) * (C.ints === 'aggressive' ? 1.25 : C.ints === 'soft' ? .8 : 1);
-        emitFire(Math.max(1, Math.round(rate * dt * rand(.6, 1.4))), 1);
-        if (Math.random() < dt * 8) emitSparks(2);
+        jetTarget = 1;
+        const rate = (45 + C.f * 18) * (C.ints === 'aggressive' ? 1.25 : C.ints === 'soft' ? .8 : 1);
+        emitFire(Math.max(0, Math.round(rate * dt * rand(.5, 1.5))), 1);
+        if (Math.random() < dt * 10) emitSparks(2);
       } else {
-        // scoppiettio tra una fiammata e l'altra
+        jetTarget = 0;
+        // scoppiettio tra una fiammata e l'altra: brevi lingue di fuoco
         crackT -= dt;
         if (crackT <= 0) {
-          crackT = rand(.08, .35) / Math.max(.05, C.p / 100) ;
-          if (C.p > 0 && Math.random() < .35 + C.p / 160) { emitFire(Math.round(3 + C.p / 14), .55); emitSparks(Math.round(C.p / 25)); }
+          crackT = rand(.08, .35) / Math.max(.05, C.p / 100);
+          if (C.p > 0 && Math.random() < .35 + C.p / 160) { jetAmt = Math.max(jetAmt, rand(.3, .55)); emitFire(Math.round(1 + C.p / 30), .5); emitSparks(Math.round(C.p / 25)); }
         }
       }
       smokeT -= dt;
-      if (smokeT <= 0) { smokeT = rand(.45, .9); emitSmoke(1, false); }
+      if (smokeT <= 0) { smokeT = rand(.9, 1.6); emitSmoke(1, false); }
+    } else jetTarget = 0;
+    // getto: sale di colpo, tremola, si spegne veloce
+    jetAmt += (jetTarget - jetAmt) * Math.min(1, dt * (jetTarget > jetAmt ? 28 : 9));
+    const flick = .78 + .22 * Math.sin(time * 37) * Math.sin(time * 23 + 1.3);
+    jetU.uLen.value = jetAmt * flick;
+    jetU.uTime.value = time;
+    jet.visible = jetAmt > .01;
+    if (jet.visible) {
+      const L = .5 + C.f * .36, W = .32 + C.f * .07;
+      jet.position.copy(tipL);
+      jet.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), dirL);
+      jet.scale.set(L, W, W);
+      jetU.uCore.value.copy(C.cols.core); jetU.uMid.value.copy(C.cols.mid); jetU.uEnd.value.copy(C.cols.end);
+      jetU.uOrig.value = C.cols.orig ? 1 : 0;
+      if (Math.random() < dt * 3) jetU.uSeed.value = rand(0, 50);
     }
 
     // aggiornamento particelle (coordinate locali dell'auto, 1 = 1 metro)
@@ -361,8 +464,8 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
       const k = cols.orig ? 1.05 + (t < .14 ? .7 : 0) : 1.15 + (t < .14 ? .25 : 0);
       col[i * 3] = tmp.r * k; col[i * 3 + 1] = tmp.g * k; col[i * 3 + 2] = tmp.b * k;
       pos[i * 3] = p.x; pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = p.z;
-      size[i] = p.s0 * (.4 + 3 * (1 - Math.pow(1 - t, 2.2)));
-      alpha[i] = Math.min(1, t * 14) * Math.pow(1 - t, 1.6) * .85;
+      size[i] = p.s0 * (.4 + 2.2 * (1 - Math.pow(1 - t, 2.2)));
+      alpha[i] = Math.min(1, t * 14) * Math.pow(1 - t, 1.8) * .42;
       rot[i] = p.rot;
       lit += alpha[i];
     });
@@ -392,7 +495,7 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
     const px = renderer.getDrawingBufferSize(new THREE.Vector2()).y / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
     for (const s of [fire, smoke, sparks]) { s.mat.uniforms.uPx.value = px; s.mat.uniforms.uScale.value = root.scale.x; }
     // la fiammata illumina paraurti e pavimento
-    act += (Math.min(1, lit / 18) - act) * Math.min(1, dt * 14);
+    act += (Math.min(1, lit / 10 + jetAmt * .8) - act) * Math.min(1, dt * 14);
     glow.color.copy(cols.mid);
     glow.intensity = act * 35;
     return a;
@@ -400,7 +503,8 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
 
   return {
     root, update,
-    show(v) { on = v; if (v) { burstT = 2.6; } },
+    load: startLoad,
+    show(v) { on = v; if (v) { burstT = 2.6; startLoad(); } },
     get mix() { return a; },
     setCfg(o) {
       const prevF = C.f, prevC = C.colHex;

@@ -967,7 +967,14 @@ def build_garage():
             return (c, c, c * 1.04)
         return image('cemento', 512, 512, f)
     conc = floor_f()
-    rough = image('ruvidezza', 128, 128, lambda x, y: (1, .28 + .3 * (.5 + .5 * math.sin(x * .09 + math.sin(y * .05) * 2) * math.sin(y * .07)), 0))
+    # ruvidezza: zone lucide e pozzanghere (riflessi piu' nitidi)
+    def rough_f(x, y):
+        r = .3 + .28 * (.5 + .5 * math.sin(x * .09 + math.sin(y * .05) * 2) * math.sin(y * .07))
+        for px_, py_, rr in ((30, 40, 14), (90, 100, 10), (64, 20, 8), (110, 60, 12)):
+            d = math.hypot(x - px_, y - py_) / rr
+            if d < 1: r = min(r, .06 + .3 * d * d)
+        return (1, r, 0)
+    rough = image('ruvidezza', 128, 128, rough_f)
     try:
         rough.colorspace_settings.name = 'Non-Color'
     except Exception:
@@ -1158,15 +1165,128 @@ def build_garage():
         P.append(box('walk', .12, L, .006, yel, TR(sx * 8.6, YC, .003), bev=0))
     P.append(text_mesh('floortext', "L'AGENZIA", 1.6, .002, lines, TR(0, 15, .004), font))
 
-    # unisci per materiale
-    bymat = {}
-    for o in P:
-        o = apply_mods(o)
-        key = o.data.materials[0].name if o.data.materials else 'none'
-        bymat.setdefault(key, []).append(o)
-    for k, objs in bymat.items():
-        join(objs, 'G_' + k.replace('G_', ''))
-    print('MATERIALI GARAGE', len(bymat))
+    # ---------- dettagli extra: canaline, condotto di ventilazione, scritta sulla parete, griglie a terra ----------
+    for sx in (-1, 1):
+        for z, r in ((3.55, .055), (3.75, .04)):
+            P.append(lathe('conduit', [(r, 0), (r, L), (0, L)], steel_l, seg=12, xf=TR(sx * (X - .38), Y0, z) @ RX(-90)))
+        for y in range(-6, 56, 4):
+            P.append(box('clip', .14, .06, .32, steel, TR(sx * (X - .33), y, 3.65), bev=0))
+    P.append(box('duct', 1.0, L, .7, steel_l, TR(-8.2, YC, H - 1.55), bev=.04, segs=2))
+    for y in range(-6, 56, 6):
+        P.append(box('ductband', 1.06, .08, .76, steel, TR(-8.2, y, H - 1.55), bev=.01))
+        P.append(box('hanger', .03, .03, 1.2, steel, TR(-8.2, y, H - .6), bev=0))
+    # scritta dipinta sulla parete sinistra (si legge dall'interno)
+    wm = Matrix(((0, 0, 1, 0), (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
+    P.append(text_mesh('walltext', "L'AGENZIA  ·  PERFORMANCE DIVISION", .62, .004, lines, TR(-X + .27, 22, 1.75) @ wm, font))
+    P.append(text_mesh('walltext2', "AREA 02  //  ANTILAG", .4, .004, yel, TR(-X + .27, 40, 1.75) @ wm, font))
+    for y in range(-4, 54, 10):
+        P.append(box('grate', .5, 2.2, .012, steel, TR(0, y, .006), bev=0))
+
+    # ---------- tutto in un unico oggetto (una lightmap condivisa) ----------
+    fl_obj = fl
+    allp = [apply_mods(o) for o in P] + [fl_obj]
+    G = join(allp, 'Garage')
+    me = G.data
+    if not me.uv_layers:
+        me.uv_layers.new(name='UVMap')
+    me.uv_layers[0].name = 'UVMap'
+    lm = me.uv_layers.new(name='Lightmap')
+    me.uv_layers.active = lm
+    for o in bpy.context.scene.objects:
+        o.select_set(False)
+    G.select_set(True)
+    bpy.context.view_layer.objects.active = G
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=.004, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    print('POLIGONI GARAGE', len(me.polygons))
+
+    # ---------- luci per la cottura ----------
+    sc = bpy.context.scene
+    w = bpy.data.worlds.new('w'); w.color = (.004, .005, .009); sc.world = w
+
+    def alight(name, loc, size, energy, col, size_y=None, rot=(0, 0, 0)):
+        ld = bpy.data.lights.new(name, 'AREA')
+        ld.energy = energy; ld.color = col
+        if size_y:
+            ld.shape = 'RECTANGLE'; ld.size = size; ld.size_y = size_y
+        else:
+            ld.shape = 'DISK'; ld.size = size
+        lo = bpy.data.objects.new(name, ld); sc.collection.objects.link(lo)
+        lo.location = loc; lo.rotation_euler = rot
+        return lo
+    for y in range(4, 56, 8):
+        for x in (-5.5, 0, 5.5):
+            if x == 0 or y % 16 == 4:
+                alight('lamp', (x, y, H - 2.26), .7, 1300, (1, .86, .68))
+        alight('led', (0, y + 4, H - 1.05), 6, 500, (.88, .93, 1), size_y=.14)
+    for sx in (-1, 1):
+        for y in range(-4, 56, 8):
+            alight('neon', (sx * (X - .32), y + 2, 2.6), 7.5, 260, (.18, .4, 1), size_y=.06, rot=(0, math.radians(90 * sx), 0))
+            alight('win', (sx * (X - .2), y + 2, 5.1), 3, 40, (.35, .5, 1), size_y=1.1, rot=(0, math.radians(90 * sx), 0))
+    alight('logo', (6.8, Y1 - .6, 4.2), 3, 120, (.5, .7, 1), rot=(math.radians(90), 0, 0))
+
+    # ---------- cottura (GPU se disponibile) ----------
+    sc.render.engine = 'CYCLES'
+    try:
+        prefs = bpy.context.preferences.addons['cycles'].preferences
+        for dev in ('OPTIX', 'CUDA', 'HIP', 'METAL', 'ONEAPI'):
+            try:
+                prefs.compute_device_type = dev
+                prefs.get_devices()
+                if any(d.type == dev for d in prefs.devices):
+                    for d in prefs.devices:
+                        d.use = True
+                    sc.cycles.device = 'GPU'
+                    print('BAKE SU', dev)
+                    break
+            except Exception:
+                pass
+    except Exception as e:
+        print('GPU non disponibile', e)
+    sc.cycles.samples = int(os.environ.get('LM_SAMPLES', '160'))
+    S = int(os.environ.get('LM_SIZE', '2048'))
+    img = bpy.data.images.new('lightmap', S, S, float_buffer=True)
+    for m in me.materials:
+        nt = m.node_tree
+        t = nt.nodes.new('ShaderNodeTexImage'); t.image = img
+        for n in nt.nodes:
+            n.select = False
+        t.select = True; nt.nodes.active = t
+    import time
+    t0 = time.time()
+    bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, margin=8, use_clear=True, target='IMAGE_TEXTURES')
+    print('BAKE secondi', round(time.time() - t0, 1))
+    # i nodi di cottura non devono finire nel GLB
+    for m in me.materials:
+        for n in list(m.node_tree.nodes):
+            if n.type == 'TEX_IMAGE' and n.image == img:
+                m.node_tree.nodes.remove(n)
+    for o in [o for o in sc.objects if o.type == 'LIGHT']:
+        bpy.data.objects.remove(o, do_unlink=True)
+
+    # ---------- ammorbidisci il rumore, normalizza, salva in JPEG sRGB ----------
+    import numpy as np, json
+    px = np.array(img.pixels[:], dtype=np.float32).reshape(S, S, 4)
+    rgb = px[..., :3]
+    for _ in range(3):
+        rgb = (rgb * 2 + np.roll(rgb, 1, 0) + np.roll(rgb, -1, 0) + np.roll(rgb, 1, 1) + np.roll(rgb, -1, 1)) / 6
+    lum = rgb.mean(-1)
+    p = float(np.percentile(lum[lum > 1e-5], 99.3)) or 1.
+    k = .92 / p
+    rgb = np.clip(rgb * k, 0, 1)
+    srgb = np.where(rgb <= .0031308, rgb * 12.92, 1.055 * np.power(rgb, 1 / 2.4) - .055)
+    out = bpy.data.images.new('lm8', S, S)
+    out.pixels = np.concatenate([srgb, np.ones((S, S, 1), np.float32)], -1).ravel().tolist()
+    sc.render.image_settings.quality = 88
+    path = os.path.join(OUT, 'garage_light.jpg')
+    out.filepath_raw = path; out.file_format = 'JPEG'
+    out.save()
+    with open(os.path.join(OUT, 'garage_light.json'), 'w') as fjs:
+        json.dump({'scale': 1 / k}, fjs)
+    print('LIGHTMAP', path, os.path.getsize(path) // 1024, 'KB', 'scala', round(1 / k, 3))
+    me.uv_layers.active = me.uv_layers[0]
     export('garage.glb')
     if PREV:
         preview('garage', (0, -7.5, 2.6), (0, 14, 1.6), 22)
