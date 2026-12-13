@@ -272,80 +272,6 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     }
   } catch (e) { console.warn('lightmap non disponibile', e); }
 
-  // nebbia cinematografica lungo l'officina: 70 banchi di nebbia in UNA sola chiamata di disegno,
-  // animati sulla GPU (nessun costo per il processore)
-  const hazeTex = (() => {
-    const c = document.createElement('canvas'); c.width = c.height = 256;
-    const x = c.getContext('2d');
-    for (let i = 0; i < 90; i++) {
-      const a = Math.random() * 6.28, d = Math.random() * 80, px = 128 + Math.cos(a) * d, py = 128 + Math.sin(a) * d, r = 20 + Math.random() * 55;
-      const g = x.createRadialGradient(px, py, 0, px, py, r);
-      g.addColorStop(0, 'rgba(255,255,255,.14)'); g.addColorStop(1, 'rgba(255,255,255,0)');
-      x.fillStyle = g; x.fillRect(0, 0, 256, 256);
-    }
-    return new THREE.CanvasTexture(c);
-  })();
-  const fogU = { uTex: { value: hazeTex }, uTime: { value: 0 }, uCol: { value: new THREE.Color('#cfd8e8') }, uOp: { value: .028 }, uScale: { value: 2 } };
-  const fogM = new THREE.ShaderMaterial({
-    uniforms: fogU, transparent: true, depthWrite: false,
-    vertexShader: `
-      attribute float aBright; attribute float aSeed;
-      uniform float uTime; uniform float uScale;
-      varying vec2 vUv; varying float vB; varying float vFade; varying float vSeed;
-      void main() {
-        vUv = uv; vB = aBright; vSeed = aSeed;
-        vec4 c = instanceMatrix * vec4(0., 0., 0., 1.);
-        c.x += sin(uTime * .045 + aSeed * 6.) * .9;
-        c.y += sin(uTime * .06 + aSeed * 3.) * .12;
-        vec4 mv = modelViewMatrix * c;
-        mv.xy += position.xy * length(instanceMatrix[0].xyz) * uScale;
-        vFade = smoothstep(2.5, 14., -mv.z) * (1. - smoothstep(70., 120., -mv.z));
-        gl_Position = projectionMatrix * mv;
-      }`,
-    fragmentShader: `
-      uniform sampler2D uTex; uniform float uTime; uniform vec3 uCol; uniform float uOp;
-      varying vec2 vUv; varying float vB; varying float vFade; varying float vSeed;
-      void main() {
-        vec2 p = vUv - .5;
-        float a = smoothstep(.5, .08, length(p));
-        vec2 q = .18 + vUv * .64 + vec2(sin(uTime * .03 + vSeed) , cos(uTime * .02 + vSeed * 2.)) * .08;
-        float n = texture2D(uTex, q).a * 2.4;
-        float d = a * n * vB * vFade * uOp;
-        if (d < .002) discard;
-        gl_FragColor = vec4(uCol * (.75 + vB * .5), d);
-      }`,
-  });
-  const NF = small() ? 40 : 70;
-  const fogMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), fogM, NF);
-  const fB = new Float32Array(NF), fS = new Float32Array(NF), dm = new THREE.Object3D();
-  for (let i = 0; i < NF; i++) {
-    const ground = i < NF * .35;                      // una parte resta bassa, a filo pavimento
-    const yb = rand(-6, 56);
-    dm.position.set(rand(-9.5, 9.5), ground ? rand(.15, .6) : rand(.9, 4.2), -yb);
-    dm.scale.setScalar(ground ? rand(7, 13) : rand(5, 10));
-    dm.updateMatrix(); fogMesh.setMatrixAt(i, dm.matrix);
-    const nearLamp = Math.abs(((yb - 4) % 8 + 8) % 8 - 0) < 2.2;
-    fB[i] = (ground ? .8 : .55) * (nearLamp ? 1.45 : 1) * rand(.7, 1.15); fS[i] = rand(0, 10);
-  }
-  fogMesh.geometry.setAttribute('aBright', new THREE.InstancedBufferAttribute(fB, 1));
-  fogMesh.geometry.setAttribute('aSeed', new THREE.InstancedBufferAttribute(fS, 1));
-  fogMesh.frustumCulled = false; fogMesh.renderOrder = 5;
-  garage.add(fogMesh);
-  const shaftTex = (() => {
-    const c = document.createElement('canvas'); c.width = 4; c.height = 128;
-    const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 128);
-    g.addColorStop(0, 'rgba(255,240,220,.0)'); g.addColorStop(.12, 'rgba(255,240,220,.9)'); g.addColorStop(1, 'rgba(255,240,220,0)');
-    x.fillStyle = g; x.fillRect(0, 0, 4, 128);
-    return new THREE.CanvasTexture(c);
-  })();
-  const shaftM = new THREE.MeshBasicMaterial({ map: shaftTex, color: 0xffe2bf, transparent: true, opacity: .006, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.FrontSide, fog: true });
-  const shaftG = new THREE.ConeGeometry(1.5, 4.6, 24, 1, true); shaftG.translate(0, -2.3, 0);
-  for (let y = 4; y < 56; y += 8) for (const x of [-5.5, 0, 5.5]) {
-    if (!(x === 0 || y % 16 === 4)) continue;
-    const m = new THREE.Mesh(shaftG, shaftM);
-    m.position.set(x, 4.8, -y); garage.add(m);       // coordinate locali glTF del garage (z = -y Blender)
-  }
-
   // riflessi "cotti" una volta sola (niente specchio ricalcolato a ogni fotogramma)
   const cubeRT = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
   const cubeCam = new THREE.CubeCamera(.1, 200, cubeRT);
@@ -417,10 +343,13 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   // pezzi del turbo per montaggio e vista esplosa (offset in coordinate glTF: x, z_blender, -y_blender)
   const B = (x, y, z) => new THREE.Vector3(x, z, -y);
   const OFF = [
-    ['CompNut', B(0, 0, 4.7), 0], ['CompWheel', B(0, 0, 3.8), .25], ['IntakeCover', B(0, .15, 2.85), -.12], ['CompBolts', B(0, 0, 2.15), 0],
-    ['CompVolute', B(0, -.1, 1.45), .08], ['Backplate', B(0, 0, .75), 0], ['Seal', B(0, 0, .3), 0], ['CHRA', B(0, 0, 0), 0],
-    ['OilLines', B(0, 1.4, .25), .2], ['HeatShield', B(0, 0, -.8), 0], ['TurbineHousing', B(0, -.15, -1.7), -.1], ['VBand', B(.2, .4, -2.5), .3],
-    ['Downpipe', B(1.1, -.2, -3.3), .15], ['TurbineShaft', B(0, 0, -4.6), 0], ['Actuator', B(-1.8, 1.6, -.2), -.25],
+    // ordine di smontaggio reale: ogni pezzo parte solo quando la sua strada e' libera;
+    // i pezzi attorno all'albero restano coassiali (niente compenetrazioni)
+    ['CompNut', B(0, 0, 4.9), 0], ['IntakeCover', B(0, 1.9, 2.3), -.15], ['CompWheel', B(0, 0, 3.9), 0],
+    ['CompVolute', B(0, 0, 1.4), 0], ['CompBolts', B(0, 0, 1.46), 0], ['OilLines', B(0, 1.9, .35), .15], ['Actuator', B(-1.9, 1.6, -.2), -.2],
+    ['Backplate', B(0, 0, .75), 0], ['Seal', B(0, 0, .32), 0],
+    ['Downpipe', B(1.15, -.2, -3.4), .12], ['VBand', B(0, 0, -2.6), 0], ['TurbineHousing', B(0, 0, -1.8), 0], ['HeatShield', B(0, 0, -.75), 0],
+    ['TurbineShaft', B(0, 0, -4.7), 0], ['CHRA', B(0, 0, 0), 0],
   ];
   const tParts = OFF.map(([n, off, rot], d) => ({ o: byName(gT, n), off, rot, d })).filter(p => p.o);
   const compWheel = byName(gT, 'CompWheel'), compNut = byName(gT, 'CompNut'), turbWheel = byName(gT, 'TurbineShaft');
@@ -475,15 +404,29 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   composer.addPass(new OutputPass());
   // grading cinematografico finale: curva di contrasto, neri freddi, vignetta, grana e leggera aberrazione ai bordi
   const grade = new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) } },
+    uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uGlitch: { value: 0 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: `
-      uniform sampler2D tDiffuse; uniform float uTime; uniform vec2 uRes; varying vec2 vUv;
+      uniform sampler2D tDiffuse; uniform float uTime; uniform vec2 uRes; uniform float uGlitch; varying vec2 vUv;
       float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       void main() {
-        vec2 c = vUv - .5; float r2 = dot(c, c);
+        vec2 uv = vUv;
+        vec2 c = uv - .5; float r2 = dot(c, c);
         vec2 off = c * r2 * .0065;
-        vec3 col = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);
+        // glitch (cambio di modalita'): fasce che slittano a scatti, canali separati, righe di scansione
+        if (uGlitch > .001) {
+          float t = floor(uTime * 24.);
+          float band = floor(uv.y * (8. + 30. * h(vec2(t, 3.))));
+          float r = h(vec2(band, t));
+          if (r < uGlitch * .7) uv.x += (h(vec2(band * 1.7, t + 1.)) - .5) * .16 * uGlitch;
+          off += vec2(.018 * uGlitch * (h(vec2(t, 9.)) - .3), 0.);
+        }
+        vec3 col = vec3(texture2D(tDiffuse, uv + off).r, texture2D(tDiffuse, uv).g, texture2D(tDiffuse, uv - off).b);
+        if (uGlitch > .001) {
+          col *= 1. - uGlitch * .35 * step(.5, fract(vUv.y * uRes.y * .25));
+          float blk = step(1. - uGlitch * .08, h(floor(vUv * vec2(24., 14.)) + floor(uTime * 20.)));
+          col = mix(col, col.bgr * 1.4, blk);
+        }
         col = mix(col, col * col * (3. - 2. * col), .32);
         col += vec3(0., .003, .01) * (1. - col);
         col *= 1. - smoothstep(.12, .75, r2) * .55;
@@ -538,7 +481,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
 
   /* ---------- loop ---------- */
   const timer = new THREE.Timer();
-  let camLook = 0;
+  let camLook = 0, glitch = 0;
   let time = 0, wSm = 0, qs = S.q, popT = 1, hidden = false, pops = 0, purges = 0, scrT = 0, ledT = 0;
   const accent = new THREE.Color(), glowC = new THREE.Color(), flameHot = new THREE.Color(), tmpC = new THREE.Color();
   document.addEventListener('visibilitychange', () => { hidden = document.hidden; if (!hidden) timer.update(); });
@@ -580,8 +523,9 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     }
     // officina: la camera la percorre man mano che si scorre la pagina; la luce segue il prodotto
     garage.position.z += ((S.page || 0) * 78 - garage.position.z) * (1 - Math.exp(-dt * 4));
-    fogU.uTime.value = time;
     grade.uniforms.uTime.value = time;
+    glitch *= Math.exp(-dt * 3.2);
+    grade.uniforms.uGlitch.value = glitch > .02 ? glitch * (.55 + .45 * Math.random()) : 0;
     const spx = qs < -.5 ? an.turbo['-1'].x : an.sx;
     spot.position.x += (spx - spot.position.x) * k; spot.target.position.x = spot.position.x;
     if (neonM) neonM.emissive.copy(accent);
@@ -637,8 +581,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     }
     if (pops > 0 && turbo.visible) { emit(em.exhaust, em.exhaustDir, turbo, 28, 7.5, .9, 0); pops--; }
     // spurgo NOS
-    if (bottle.visible && !reduced && Math.abs(qs) < .35 && time % 3.4 < .6) emit(em.purge, em.purgeDir, bottle, 5, 4.5, .35, 1);
-    if (purges > 0 && bottle.visible) { emit(em.purge, em.purgeDir, bottle, 14, 6, .5, 1); purges--; }
+    if (purges > 0) purges--;
 
     flameHot.copy(COL.white).lerp(glowC, .35);
     for (let i = 0; i < PN; i++) {
@@ -705,5 +648,6 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     carCfg(o) { car.setCfg(o); },
     carBurst() { car.burst(); },
     purge() { purges = 10; },
+    glitch() { glitch = 1; },
   };
 }

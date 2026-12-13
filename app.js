@@ -127,7 +127,11 @@ function setMode(m, x, y) {
     const fl = $('#flash');
     if (x != null) { fl.style.setProperty('--x', x + 'px'); fl.style.setProperty('--y', y + 'px'); }
     G.fromTo(fl, { opacity: .5 }, { opacity: 0, duration: 1.2, ease: 'power2.out' });
-    if (scene) m === 'n' ? scene.pop() : scene.purge();
+    if (scene) { if (m === 'n') scene.pop(); scene.glitch && scene.glitch(); }
+    // glitch anche sull'interfaccia (mezzo secondo)
+    document.body.classList.remove('glitch'); void document.body.offsetWidth;
+    document.body.classList.add('glitch');
+    clearTimeout(setMode._t); setMode._t = setTimeout(() => document.body.classList.remove('glitch'), 560);
   } else S.mode = m === 'n' ? 1 : 0;
 }
 document.addEventListener('click', e => {

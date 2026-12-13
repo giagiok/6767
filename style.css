@@ -26,7 +26,7 @@
   --ease: cubic-bezier(.7, 0, .2, 1);
   /* cromo: cielo bianco, orizzonte scuro, riflesso blu in basso */
   /* cromo omogeneo: argento che sfuma nel blu, senza la linea scura a meta' */
-  --chrome-g: linear-gradient(180deg, #ffffff 0%, #eef2f8 16%, #c9d3e3 34%, #a3b6d8 50%, #7f9fe0 64%, #9fbaf0 80%, #e6eeff 100%);
+  --chrome-g: linear-gradient(180deg, #f4f7fd 0%, #c9d0dc 14%, #7d8697 32%, #3a4254 46%, #5a6780 50%, #d6deeb 55%, #8d9bb6 66%, #4a6296 80%, #8fb0ea 92%, #dfe9ff 100%);
 }
 body.red, .red { --acc: #ff4d1a; --acc2: #ffb36b; }   /* soldi non rintracciabili = fuoco */
 
@@ -432,3 +432,29 @@ legend.sec + * { clear: both; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+/* ---------- glitch al cambio di modalita' (rintracciabili <-> non rintracciabili) ---------- */
+body.glitch .top, body.glitch .hudui, body.glitch .shop-head, body.glitch .stage, body.glitch .tele, body.glitch .pnav, body.glitch .hero > *, body.glitch .crew > * {
+  animation: glitch-ui .5s steps(1, end) both;
+}
+@keyframes glitch-ui {
+  0%   { transform: translate(0); clip-path: inset(0 0 0 0); text-shadow: none; }
+  8%   { transform: translate(-7px, 1px); clip-path: inset(10% 0 62% 0); text-shadow: 3px 0 rgba(255, 40, 60, .8), -3px 0 rgba(40, 140, 255, .8); }
+  16%  { transform: translate(6px, -1px); clip-path: inset(48% 0 22% 0); }
+  24%  { transform: translate(-3px, 0); clip-path: inset(0 0 0 0); text-shadow: -4px 0 rgba(255, 40, 60, .7), 4px 0 rgba(40, 140, 255, .7); }
+  32%  { transform: translate(4px, 2px); clip-path: inset(70% 0 4% 0); }
+  40%  { transform: translate(-2px, -1px); clip-path: inset(25% 0 50% 0); }
+  50%  { transform: translate(0); clip-path: inset(0 0 0 0); text-shadow: 2px 0 rgba(255, 40, 60, .5), -2px 0 rgba(40, 140, 255, .5); }
+  62%  { transform: translate(3px, 0); clip-path: inset(58% 0 30% 0); }
+  74%  { transform: translate(0); clip-path: inset(0 0 0 0); text-shadow: none; }
+  86%  { transform: translate(-1px, 0); clip-path: inset(80% 0 10% 0); }
+  100% { transform: none; clip-path: none; text-shadow: none; }
+}
+body::before { content: ''; position: fixed; inset: 0; z-index: 32; pointer-events: none; opacity: 0;
+  background: repeating-linear-gradient(0deg, rgba(255, 255, 255, .06) 0 1px, transparent 1px 3px),
+              linear-gradient(180deg, transparent 0 22%, color-mix(in srgb, var(--acc) 30%, transparent) 22% 25%, transparent 25% 61%, rgba(255, 255, 255, .08) 61% 63%, transparent 63%); }
+body.glitch::before { animation: glitch-veil .5s steps(1, end) both; }
+@keyframes glitch-veil {
+  0% { opacity: .9; transform: translateY(0); } 20% { opacity: .5; transform: translateY(-18%); } 40% { opacity: .8; transform: translateY(26%); }
+  60% { opacity: .35; transform: translateY(-8%); } 80% { opacity: .2; transform: translateY(12%); } 100% { opacity: 0; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) { body.glitch *, body.glitch::before { animation: none !important; } }
