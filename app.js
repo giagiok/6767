@@ -271,17 +271,30 @@ $('#thxAgain').onclick = async () => {
   setTimeout(() => { b.textContent = 'Copia di nuovo'; }, 1400);
 };
 
-/* apertura/chiusura animata dei dialog */
+/* apertura/chiusura animata dei dialog: si "accendono" da una linea di scansione,
+   come il preloader, poi i contenuti entrano a cascata e i titoli si decodificano */
 function showDlg(d) {
   if (!d.open) d.showModal();
   lenis && lenis.stop();
-  if (ANIM) G.fromTo(d.firstElementChild, { y: 40, rotateX: -16, scale: .94, opacity: 0, transformPerspective: 900 }, { transformPerspective: 900, y: 0, rotateX: 0, scale: 1, opacity: 1, duration: .65, ease: 'expo.out' });
+  if (!ANIM) return;
+  const p = d.firstElementChild, scan = $('.dlg-scan', p), items = $$('[data-in]', p);
+  G.killTweensOf([p, scan, ...items]);
+  G.timeline()
+    .fromTo(p, { clipPath: 'inset(50% 0% 50% 0%)', scaleX: .92, opacity: 1 }, { clipPath: 'inset(0% 0% 0% 0%)', scaleX: 1, duration: .75, ease: 'expo.inOut' }, 0)
+    .fromTo(scan, { top: '50%', opacity: 1 }, { top: '100%', opacity: 0, duration: .75, ease: 'expo.inOut' }, 0)
+    .fromTo(items, { y: 26, opacity: 0, filter: 'blur(6px)' }, { y: 0, opacity: 1, filter: 'blur(0px)', duration: .6, stagger: .05, ease: 'power3.out', clearProps: 'filter' }, .32);
+  $$('[data-scramble]', p).forEach(el => scramble(el, el.dataset.text || el.textContent, .9));
 }
 function hideDlg(d, after) {
   if (!d.open) return;
   const done = () => { d.close(); lenis && !isOpen && lenis.start(); after && after(); };
   if (!ANIM) { done(); return; }
-  G.to(d.firstElementChild, { y: 24, scale: .96, opacity: 0, duration: .25, ease: 'power2.in', onComplete: done });
+  const p = d.firstElementChild, scan = $('.dlg-scan', p);
+  G.killTweensOf([p, scan]);
+  G.timeline({ onComplete: done })
+    .to($$('[data-in]', p), { opacity: 0, y: -10, duration: .18, stagger: .02, ease: 'power2.in' }, 0)
+    .fromTo(scan, { top: '0%', opacity: 1 }, { top: '50%', duration: .4, ease: 'expo.in' }, .05)
+    .to(p, { clipPath: 'inset(50% 0% 50% 0%)', scaleX: .92, duration: .4, ease: 'expo.in' }, .05);
 }
 [thx, $('#cfg')].forEach(d => {
   d.addEventListener('cancel', e => { e.preventDefault(); d === thx ? hideDlg(thx) : closeCfg(); });
@@ -303,7 +316,7 @@ function playSnd(i) {
 }
 const wave = i => Array.from({ length: 18 }, (_, j) => `<i style="height:${25 + Math.abs(Math.sin((j + 1) * (i + 2.3) * 1.7) * 75)}%"></i>`).join('');
 $('#snd').innerHTML = SOUNDS.map((n, i) => `<button type="button" role="radio" data-s="${i}"><span>${n}</span><span class="wave" aria-hidden="true">${wave(i)}</span></button>`).join('');
-$('#ints').innerHTML = Object.keys(INTS).map(k => `<button type="button" role="radio" data-i="${k}">${INTS[k].n}</button>`).join('');
+$('#ints').innerHTML = Object.keys(INTS).map(k => `<button type="button" role="radio" data-i="${k}">${INTS[k].n}<small>${INTS[k].als}% · ${String(INTS[k].dur).replace('.', ',')}s</small></button>`).join('');
 $('#cols').innerHTML = COLS.map((c, i) => `<button type="button" role="radio" data-c="${i}" aria-label="${c[0]}" title="${c[0]}" style="background:${c[1]}"></button>`).join('');
 function sync() {
   $$('#snd button').forEach(b => b.setAttribute('aria-checked', +b.dataset.s === st.s));
@@ -314,6 +327,9 @@ function sync() {
   $('#colN').textContent = COLS[st.c][0];
   $('#fV').textContent = st.f.toFixed(1) + '×'; $('#pV').textContent = st.p + '%';
   $('#rF').value = st.f; $('#rP').value = st.p;
+  $('#rF').style.setProperty('--p', ((st.f - .5) / 3 * 100) + '%');
+  $('#rP').style.setProperty('--p', st.p + '%');
+  $('#fpR').textContent = `${st.f.toFixed(1)}× · ${st.p}% · ${INTS[st.i].n}`;
   const fl = $('#flame');
   fl.style.setProperty('--fc', COLS[st.c][2] || COLS[st.c][1]);
   fl.style.setProperty('--fs', (.35 + st.f / 3.5 * .65).toFixed(2));
@@ -324,10 +340,10 @@ function openCfg(k, id) {
   const l = k && cart.find(x => x.k === k);
   st = l ? { ...l.cfg } : defCfg();
   dlg.classList.toggle('red', (l ? l.m : mode) === 'n');
-  $('#cfgT').textContent = 'Configura il tuo ' + (id === 'bd' ? 'Antilag 2.0 (Bundle)' : 'Antilag 2.0');
+  $('#cfgT').textContent = id === 'bd' ? 'Antilag 2.0 · Bundle' : 'Antilag 2.0';
+  $('#cfgK').dataset.text = `// SEZ.B/${id === 'bd' ? '04' : '02'} — Configura il tuo antilag`;
   $('#cfgOk').textContent = k ? 'Salva modifiche' : 'Aggiungi al carrello';
   sync(); showDlg(dlg); $('.cfg-b', dlg).scrollTop = 0;
-  if (ANIM) G.from('#cfg fieldset, #cfg .rng, #cfg .flame-prev', { y: 24, opacity: 0, duration: .5, stagger: .05, ease: 'power3.out', delay: .1 });
 }
 function closeCfg() { stopSnd(); hideDlg(dlg); }
 dlg.addEventListener('click', e => {

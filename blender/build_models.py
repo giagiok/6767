@@ -458,49 +458,51 @@ def build_turbo():
 # ================================================================= NOS
 def build_nos():
     wipe()
-    paint = mat('VernicePerlata', '#0b2fa8', .55, .2, coat=1, coat_r=.03)
-    label = mat('Label', '#ffffff', 0, .45)
-    alu = mat('AlluminioSpazzolato', '#c4c9d2', 1, .3)
-    chrome = mat('Cromo', '#f2f4f8', 1, .06)
-    blue = mat('AnodizzatoBlu', '#1647d8', .9, .28, coat=.4)
-    black = mat('Nero', '#0d0e12', .3, .4)
+    """bombola da 10 lb in alluminio anodizzato blu, valvola cromata con manopola blu a lobi
+    e manometro laterale; etichetta arancione solo sul fronte (texture disegnata dal sito)"""
+    paint = mat('VernicePerlata', '#1c4fd0', .85, .16, coat=.7, coat_r=.05)
+    label = mat('Label', '#ffffff', 0, .4)
+    chrome = mat('Cromo', '#f2f4f8', 1, .08)
+    blue = mat('AnodizzatoBlu', '#1d4ad1', .8, .24, coat=.5)
+    logo = mat('KnobLogo', '#ffffff', 0, .3)
     face = mat('GaugeFace', '#ffffff', 0, .35)
-    glass = mat('Vetro', '#dfe8ff', 0, .02, alpha=.15)
 
-    body = [lathe('body', [(0, -1.55), (.42, -1.55), (.52, -1.52), (.58, -1.45), (.6, -1.32), (.6, .78), (.58, .95), (.5, 1.1), (.38, 1.22),
-                           (.24, 1.3), (.19, 1.34), (.18, 1.5), (0, 1.5)], paint, seg=112)]
-    lab = lathe('Label', [(.6045, -.85), (.6045, .55)], label, seg=112, uv=True)
-    parts = [join(body, 'Bottle'), lab]
-    hw = []
-    for z in (-1.05, .66):
-        hw.append(lathe('band', [(.6, z - .07), (.626, z - .07), (.632, z - .05), (.632, z + .05), (.626, z + .07), (.6, z + .07)], alu, seg=96))
-        hw.append(box('blk', .22, .16, .16, alu, TR(0, .68, z), bev=.02))
-        hw.append(hexnut('bolt', .045, .05, chrome, TR(.11, .68, z) @ RY(90)))
-        hw.append(hexnut('bolt', .045, .05, chrome, TR(-.11, .68, z) @ RY(-90)))
-    parts.append(join(hw, 'Brackets'))
-    v = [lathe('collar', [(.2, 1.46), (.225, 1.48), (.225, 1.52), (.215, 1.53), (.225, 1.54), (.225, 1.56), (.215, 1.57), (.225, 1.58), (.225, 1.6), (.2, 1.62)], chrome, seg=96, sharp=60),
-         box('valvebody', .34, .3, .3, chrome, TR(0, 0, 1.76), bev=.05),
-         lathe('stem', [(.06, 1.9), (.06, 2.05), (0, 2.05)], chrome, seg=32),
-         lathe('gauge', [(0, 0), (.17, 0), (.18, .02), (.18, .08), (.165, .095), (.15, .09), (.15, .02), (0, .02)], chrome, seg=64, xf=TR(.34, -.1, 1.8) @ RX(90)),
-         lathe('gstem', [(.04, 0), (.04, .2), (0, .2)], chrome, seg=20, xf=TR(.16, 0, 1.8) @ RY(90)),
-         hexnut('an_hex', .1, .12, blue, TR(-.17, 0, 1.74) @ RY(-90)),
-         lathe('an_fit', [(.06, 0), (.06, .32), (.08, .34), (.08, .42), (.05, .44), (.04, .44), (.04, 0)], blue, seg=32, xf=TR(-.27, 0, 1.74) @ RY(-90))]
-    parts.append(join(v, 'Valve'))
-    # volantino della valvola (blu anodizzato)
-    hwheel = [torus('rim', .26, .035, blue, TR(0, 0, 2.06), sR=64, sr=14),
-              lathe('hub', [(0, 2.0), (.08, 2.0), (.08, 2.1), (0, 2.1)], blue, seg=32)]
-    for i in range(3):
-        hwheel.append(box('spk', .48, .04, .035, blue, TR(0, 0, 2.06) @ RZ(i * 60), bev=.01))
-    parts.append(join(hwheel, 'Handwheel'))
-    gf = lathe('GaugeFace', [(0, .072), (.15, .072)], face, seg=48, xf=TR(.34, -.1, 1.8) @ RX(90))
-    me = gf.data
-    uvl = me.uv_layers.new(name='UVMap')
-    for l in me.loops:
-        co = me.vertices[l.vertex_index].co
-        uvl.data[l.index].uv = (co.x / .3 + .5, co.y / .3 + .5)
-    parts.append(gf)
-    p = empty('Purge', (-.73, 0, 1.74))
-    empty('PurgeDir', (-1.5, 0, 2.2))
+    def disc_uv(ob, R):
+        me = ob.data
+        uvl = me.uv_layers.new(name='UVMap')
+        for l in me.loops:
+            co = me.vertices[l.vertex_index].co
+            uvl.data[l.index].uv = (co.x / (2 * R) + .5, co.y / (2 * R) + .5)
+
+    # corpo: cilindro con spalla a cupola e collo corto
+    lathe('Bottle', [(0, -1.55), (.5, -1.55), (.57, -1.535), (.594, -1.5), (.6, -1.44), (.6, 1.0), (.596, 1.07), (.575, 1.16), (.53, 1.25),
+                     (.45, 1.33), (.35, 1.39), (.25, 1.425), (.2, 1.44), (.19, 1.46), (.19, 1.5), (0, 1.5)], paint, seg=128)
+    # etichetta: porzione di cilindro sul fronte (-Y), 130 gradi
+    span, segs, z0, z1, R = math.radians(130), 64, -.72, .65, .6045
+    a0 = -math.pi / 2 - span / 2
+    verts, uvs = [], []
+    for zi, z in enumerate((z0, z1)):
+        for i in range(segs + 1):
+            a = a0 + span * i / segs
+            verts.append((R * math.cos(a), R * math.sin(a), z))
+            uvs.append((i / segs, zi))
+    faces = [(i, i + 1, segs + 2 + i, segs + 1 + i) for i in range(segs)]
+    mk('Label', verts, faces, label, uvs=uvs, sharp=0)
+    # valvola: dado cromato, corpo, manopola blu a sei lobi con logo
+    v = [lathe('v_nut', [(.19, 1.48), (.215, 1.49), (.215, 1.55), (.2, 1.56)], chrome, seg=12, sharp=25),
+         lathe('v_body', [(.15, 1.555), (.15, 1.6), (.12, 1.625), (.112, 1.64), (.112, 1.75), (.13, 1.765), (.13, 1.8), (0, 1.8)], chrome, seg=64),
+         lathe('g_stem', [(.045, 0), (.045, .2), (.06, .21), (.06, .24), (0, .24)], chrome, seg=32, xf=TR(.08, 0, 1.69) @ RY(90)),
+         lathe('g_case', [(0, 0), (.13, 0), (.14, .015), (.14, .06), (.132, .074), (.12, .072), (.12, .024), (0, .024)], chrome, seg=64,
+               xf=TR(.36, -.03, 1.69) @ RZ(22) @ RX(90))]
+    join(v, 'Valve')
+    lathe('Knob', [(0, 1.795), (.12, 1.795), (.155, 1.82), (.19, 1.88), (.205, 1.96), (.205, 2.05), (.195, 2.09), (.17, 2.11), (.1, 2.118), (0, 2.12)],
+          blue, seg=96, rip=(6, .11), sharp=50)
+    kl = lathe('KnobLogo', [(0, 2.123), (.145, 2.123)], logo, seg=48)
+    disc_uv(kl, .145)
+    gf = lathe('GaugeFace', [(0, .06), (.12, .06)], face, seg=48, xf=TR(.36, -.03, 1.69) @ RZ(22) @ RX(90))
+    disc_uv(gf, .12)
+    empty('Purge', (-.16, 0, 1.7))
+    empty('PurgeDir', (-1.2, 0, 2.2))
     export('nos.glb')
     if PREV:
         preview('nos', (2.6, -5.2, 1.6), (0, 0, .2), 36)

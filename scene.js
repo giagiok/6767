@@ -28,7 +28,7 @@ export const S = {
 const COL = {
   blue: new THREE.Color('#1f6bff'), cyan: new THREE.Color('#7fb2ff'),
   red: new THREE.Color('#ff4d1a'), amber: new THREE.Color('#ffb36b'),
-  paintB: new THREE.Color('#0b2fa8'), paintR: new THREE.Color('#8a0f08'),
+  paintB: new THREE.Color('#1c4fd0'), paintR: new THREE.Color('#8a0f08'),
   white: new THREE.Color('#ffffff'),
 };
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -59,36 +59,84 @@ function chromeFill(x, y0, y1) {
   return g;
 }
 
-/* ---------- etichetta della bombola (due ripetizioni attorno) ---------- */
+function rrect(x, X, Y, W, H, r) {
+  x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + W, Y, X + W, Y + H, r); x.arcTo(X + W, Y + H, X, Y + H, r);
+  x.arcTo(X, Y + H, X, Y, r); x.arcTo(X, Y, X + W, Y, r); x.closePath();
+}
+/* scritta "NOS" in stile logo: blocchi bianchi con contorno scuro e freccia */
+function nosLogo(x, cx, cy, size, arrow = true) {
+  x.save();
+  x.font = `900 italic ${size}px "Arial Black", Impact, sans-serif`;
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.lineJoin = 'round';
+  x.lineWidth = size * .09; x.strokeStyle = '#141414';
+  x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowOffsetX = size * .025; x.shadowOffsetY = size * .03; x.shadowBlur = size * .02;
+  x.strokeText('NOS', cx, cy);
+  x.shadowColor = 'transparent';
+  const g = x.createLinearGradient(0, cy - size * .4, 0, cy + size * .4);
+  g.addColorStop(0, '#ffffff'); g.addColorStop(.55, '#f1f1f1'); g.addColorStop(1, '#c9c9c9');
+  x.fillStyle = g; x.fillText('NOS', cx, cy);
+  if (arrow) {           // freccia che parte dalla S e punta a destra
+    const w = x.measureText('NOS').width, ax = cx + w * .18, ay = cy - size * .42, L = w * .55, t = size * .075;
+    x.beginPath();
+    x.moveTo(ax, ay + t); x.lineTo(ax + L, ay - t * .6); x.lineTo(ax + L - t * .2, ay - t * 2.2);
+    x.lineTo(ax + L + t * 2.6, ay - t * .2); x.lineTo(ax + L + t * .3, ay + t * 2.4); x.lineTo(ax + L + t * .1, ay + t * .9);
+    x.lineTo(ax, ay + t * 2.2); x.closePath();
+    x.lineWidth = size * .045; x.stroke(); x.fillStyle = '#ffffff'; x.fill();
+  }
+  x.restore();
+}
+
+/* ---------- etichetta arancione sul fronte della bombola ---------- */
 function labelTexture() {
-  const T = canvasTex(2048, 1024), x = T.x;
+  const T = canvasTex(1024, 1024), x = T.x;
   const draw = () => {
-    x.clearRect(0, 0, 2048, 1024);
-    for (let k = 0; k < 2; k++) {
-      const o = k * 1024, cx = o + 512;
-      x.fillStyle = '#06070b'; x.fillRect(o, 0, 1024, 1024);
-      // trama sottile
-      x.globalAlpha = .06; x.fillStyle = '#7fb2ff';
-      for (let i = 0; i < 1024; i += 6) x.fillRect(o + i, 0, 1, 1024);
-      x.globalAlpha = 1;
-      x.fillStyle = '#1f6bff'; x.fillRect(o, 40, 1024, 14); x.fillRect(o, 970, 1024, 14);
-      x.fillStyle = '#c9ced9'; x.fillRect(o, 64, 1024, 3); x.fillRect(o, 957, 1024, 3);
-      x.textAlign = 'center'; x.textBaseline = 'middle';
-      x.font = `400 300px ${DISPLAY}`;
-      x.fillStyle = chromeFill(x, 300, 560); x.fillText('NOS', cx, 430);
-      x.font = `400 120px ${DISPLAY}`;
-      x.fillStyle = '#2f6bff'; x.fillText('3.0', cx, 650);
-      x.font = `500 44px ${MONO}`;
-      x.fillStyle = '#8b98bf'; x.fillText("N₂O · NITROUS OXIDE · L'AGENZIA", cx, 790);
-      x.fillStyle = '#c9ced9'; x.font = `500 30px ${MONO}`;
-      x.fillText('MAX 1100 PSI  //  SEZ.B/01  //  PURGE SYSTEM', cx, 860);
-      x.fillStyle = '#1f6bff';
-      x.beginPath(); x.moveTo(o + 120, 190); x.lineTo(o + 904, 170); x.lineTo(o + 904, 182); x.lineTo(o + 120, 196); x.fill();
-    }
+    x.clearRect(0, 0, 1024, 1024);
+    x.fillStyle = '#f4f4f2'; rrect(x, 6, 6, 1012, 1012, 46); x.fill();             // bordo bianco
+    const og = x.createLinearGradient(0, 0, 0, 1024);
+    og.addColorStop(0, '#ff7a22'); og.addColorStop(1, '#ec5a12');
+    x.fillStyle = og; rrect(x, 26, 26, 972, 972, 34); x.fill();                    // fondo arancione
+    nosLogo(x, 470, 205, 255);
+    x.fillStyle = '#ffffff'; x.fillRect(70, 345, 884, 6);
+    x.font = '700 44px "Arial Black", Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.lineWidth = 6; x.strokeStyle = '#3a1a08'; x.strokeText('NITROUS OXIDE SYSTEMS', 512, 392); x.fillStyle = '#ffffff'; x.fillText('NITROUS OXIDE SYSTEMS', 512, 392);
+    // riquadro bianco con avvertenze (righe di testo stilizzate) e simboli di pericolo
+    x.fillStyle = '#f7f6f2'; rrect(x, 66, 440, 892, 510, 14); x.fill();
+    let seed = 7; const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+    const lines = (y0, y1, x0, x1, col, h, gap) => {
+      x.fillStyle = col;
+      for (let y = y0; y < y1; y += gap) {
+        let xx = x0;
+        while (xx < x1 - 20) { const w = 18 + rnd() * 70; x.fillRect(xx, y, Math.min(w, x1 - xx), h); xx += w + 8 + rnd() * 6; }
+      }
+    };
+    lines(462, 500, 96, 928, '#d23a1c', 7, 14);
+    lines(510, 548, 96, 928, '#55534f', 5, 11);
+    const diamond = (cx, cy, s, col) => {
+      x.save(); x.translate(cx, cy); x.rotate(Math.PI / 4);
+      x.fillStyle = '#ffffff'; x.fillRect(-s / 2 - 6, -s / 2 - 6, s + 12, s + 12);
+      x.fillStyle = col; x.fillRect(-s / 2, -s / 2, s, s);
+      x.restore();
+      x.fillStyle = '#1b1b1b'; x.beginPath(); x.arc(cx, cy - 8, 14, 0, Math.PI * 2); x.fill();
+      x.fillRect(cx - 22, cy + 8, 44, 8);
+    };
+    diamond(178, 652, 100, '#2fb64a');
+    diamond(846, 652, 100, '#f2c21b');
+    x.fillStyle = '#1b1b1b'; x.font = '700 30px Arial, sans-serif'; x.fillText('N₂O · UN1070', 512, 610);
+    lines(640, 700, 280, 744, '#55534f', 5, 12);
+    x.fillStyle = '#c9c6bf'; x.fillRect(96, 742, 832, 3);
+    lines(760, 930, 96, 928, '#62605b', 5, 11);
     T.t.needsUpdate = true;
   };
   draw();
-  if (document.fonts) document.fonts.ready.then(draw);
+  return T.t;
+}
+/* ---------- logo sulla manopola ---------- */
+function knobTexture() {
+  const T = canvasTex(256, 256), x = T.x;
+  x.fillStyle = '#1d4ad1'; x.fillRect(0, 0, 256, 256);
+  nosLogo(x, 124, 136, 86, false);
+  T.t.needsUpdate = true;
   return T.t;
 }
 
@@ -99,13 +147,13 @@ function gaugeTexture() {
   const draw = p => {
     p = Math.round(p);
     if (p === last) return; last = p;
-    x.fillStyle = '#e9edf5'; x.fillRect(0, 0, 256, 256);
+    x.fillStyle = '#f2f2ee'; x.fillRect(0, 0, 256, 256);
     x.save(); x.translate(128, 128);
     const a0 = Math.PI * .75, a1 = Math.PI * 2.25, ang = v => a0 + (a1 - a0) * v / 1600;
-    x.lineWidth = 10; x.strokeStyle = '#1f6bff';
-    x.beginPath(); x.arc(0, 0, 100, ang(900), ang(1100)); x.stroke();
-    x.lineWidth = 8; x.strokeStyle = '#d1281d';
-    x.beginPath(); x.arc(0, 0, 100, ang(1300), ang(1600)); x.stroke();
+    // arco colorato: verde -> giallo -> arancio -> rosso
+    [[0, 500, '#2fb64a'], [500, 900, '#9bd23a'], [900, 1150, '#f2c21b'], [1150, 1350, '#f2781b'], [1350, 1600, '#d8261c']].forEach(([a, b, c]) => {
+      x.lineWidth = 16; x.strokeStyle = c; x.beginPath(); x.arc(0, 0, 98, ang(a), ang(b)); x.stroke();
+    });
     x.strokeStyle = '#0a0c12'; x.fillStyle = '#0a0c12';
     x.font = `700 20px ${MONO}`; x.textAlign = 'center'; x.textBaseline = 'middle';
     for (let v = 0; v <= 1600; v += 100) {
@@ -115,7 +163,7 @@ function gaugeTexture() {
       if (big) x.fillText(String(v / 100), Math.cos(a) * 64, Math.sin(a) * 64);
     }
     x.font = `700 16px ${MONO}`; x.fillText('PSI ×100', 0, 44);
-    x.fillStyle = '#1f6bff'; x.fillText('N₂O', 0, -40);
+    x.fillStyle = '#1d4ad1'; x.fillText('N₂O', 0, -40);
     const a = ang(p);
     x.strokeStyle = '#d1281d'; x.lineWidth = 5; x.lineCap = 'round';
     x.beginPath(); x.moveTo(-Math.cos(a) * 16, -Math.sin(a) * 16); x.lineTo(Math.cos(a) * 92, Math.sin(a) * 92); x.stroke();
@@ -154,12 +202,13 @@ function studio(pmrem, accent) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(k), side: THREE.DoubleSide }));
     m.position.set(...pos); m.lookAt(0, 0, 0); env.add(m);
   };
-  panel(10, 3, '#ffffff', 4, [0, 9, 2]);         // softbox in alto
-  panel(2.2, 10, '#ffffff', 2.2, [-9, 1, 3]);     // striscia a sinistra
-  panel(5, 5, '#ffffff', .9, [4, 2, 10]);        // luce frontale
-  panel(1.2, 12, accent, 5, [9, 0, -1]);          // striscia colorata a destra
-  panel(14, 1.2, accent, 3.5, [0, -8, -5]);       // riflesso colorato dal basso
-  panel(1, 8, accent, 2.5, [-6, 0, -9]);          // controluce
+  // luci morbide e poco intense: niente riflessi bianchi "accecanti" quando il modello gira
+  panel(12, 5, '#ffffff', 1.1, [0, 9, 2]);        // softbox in alto
+  panel(4, 10, '#ffffff', .7, [-9, 1, 3]);        // striscia a sinistra
+  panel(7, 7, '#ffffff', .25, [4, 2, 10]);        // luce frontale
+  panel(2, 12, accent, 1.8, [9, 0, -1]);          // striscia colorata a destra
+  panel(14, 2, accent, 1.3, [0, -8, -5]);         // riflesso colorato dal basso
+  panel(1.5, 8, accent, 1.0, [-6, 0, -9]);        // controluce
   const tex = pmrem.fromScene(env, .02).texture;
   env.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
   return tex;
@@ -186,7 +235,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   let envI = 0;
 
   scene.add(new THREE.AmbientLight(0x0a1430, .6));
-  const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(4, 6, 7); scene.add(key);
+  const key = new THREE.DirectionalLight(0xffffff, 1.0); key.position.set(4, 6, 7); scene.add(key);
   const rim = new THREE.PointLight(COL.blue.clone(), 60, 30, 2); rim.position.set(-5, 2.5, -3); scene.add(rim);
   const under = new THREE.PointLight(COL.blue.clone(), 25, 20, 2); under.position.set(2, -4, 3); scene.add(under);
 
@@ -211,9 +260,10 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     if (!o.isMesh) return;
     const m = o.material;
     mats[m.name] = m;
-    m.envMapIntensity = 1.15;
-    if (m.name === 'Cromo') { m.roughness = .05; m.envMapIntensity = 1.3; }
-    if (m.name === 'AlluminioLucido') m.envMapIntensity = 1.25;
+    m.envMapIntensity = 1.0;
+    if (m.name === 'Cromo') { m.roughness = .12; m.envMapIntensity = 1.05; }
+    if (m.name === 'AlluminioLucido') { m.roughness = .18; m.envMapIntensity = 1.0; }
+    if (m.name === 'VernicePerlata') { m.metalness = .6; m.roughness = .24; m.clearcoatRoughness = .12; }
   });
   // contenitore: centra il modello e lo porta a una misura comune
   function holder(g, size, rotX = 0) {
@@ -228,14 +278,15 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     prep(g.scene); scene.add(h);
     return h;
   }
-  const bottle = holder(gN, 3.4);
+  const bottle = holder(gN, 3.75);
   const turbo = holder(gT, 4.3, Math.PI / 2);
   const wheel = holder(gW, 3.1);
   const byName = (g, n) => g.scene.getObjectByName(n);
 
   // etichetta, manometro, display e LED
   const labelTex = labelTexture();
-  const lab = mats.Label; if (lab) { lab.map = labelTex; lab.color.set(0xffffff); lab.roughness = .38; lab.needsUpdate = true; }
+  const lab = mats.Label; if (lab) { lab.map = labelTex; lab.color.set(0xffffff); lab.roughness = .45; lab.alphaTest = .5; lab.envMapIntensity = .5; lab.needsUpdate = true; }
+  const kl = mats.KnobLogo; if (kl) { kl.map = knobTexture(); kl.color.set(0xffffff); kl.roughness = .3; kl.needsUpdate = true; }
   const gauge = gaugeTexture();
   const gf = mats.GaugeFace; if (gf) { gf.map = gauge.tex; gf.color.set(0xffffff); gf.needsUpdate = true; }
   const scr = screenTexture();
@@ -250,19 +301,6 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   const tParts = Object.entries(OFF).map(([n, off], d) => ({ o: byName(gT, n), off, d })).filter(p => p.o);
   const compWheel = byName(gT, 'CompWheel'), turbWheel = byName(gT, 'TurbineWheel');
   const em = { exhaust: byName(gT, 'Exhaust'), exhaustDir: byName(gT, 'ExhaustDir'), purge: byName(gN, 'Purge'), purgeDir: byName(gN, 'PurgeDir') };
-
-  /* ---------- scie di velocità ---------- */
-  const NS = small() ? 160 : 300;
-  const sMat = new THREE.MeshBasicMaterial({ color: COL.blue.clone(), transparent: true, opacity: .3, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
-  const streaks = new THREE.InstancedMesh(new THREE.BoxGeometry(.015, .015, 1), sMat, NS);
-  streaks.frustumCulled = false;
-  const sd = [], tint = new THREE.Color();
-  for (let i = 0; i < NS; i++) {
-    sd.push({ a: rand(0, Math.PI * 2), r: rand(3.5, 15), z: rand(-90, 10), sp: rand(.6, 1.4) });
-    tint.setScalar(rand(.2, 1)); streaks.setColorAt(i, tint);
-  }
-  scene.add(streaks);
-  const dummy = new THREE.Object3D();
 
   /* ---------- particelle: fiammate antilag + spurgo NOS ---------- */
   const sprite = spriteTexture();
@@ -300,13 +338,14 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   for (let i = 0; i < DN; i++) { dPos[i * 3] = rand(-16, 16); dPos[i * 3 + 1] = rand(-10, 10); dPos[i * 3 + 2] = rand(-16, 6); dV[i] = rand(.05, .22); }
   const dGeo = new THREE.BufferGeometry();
   dGeo.setAttribute('position', new THREE.BufferAttribute(dPos, 3).setUsage(THREE.DynamicDrawUsage));
-  const dMat = new THREE.PointsMaterial({ size: .05, map: sprite, color: 0x9fbfff, transparent: true, opacity: .45, depthWrite: false, blending: THREE.AdditiveBlending });
+  const dMat = new THREE.PointsMaterial({ size: .04, map: sprite, color: 0x9fbfff, transparent: true, opacity: .18, depthWrite: false, blending: THREE.AdditiveBlending });
   scene.add(new THREE.Points(dGeo, dMat));
 
   /* ---------- post-processing ---------- */
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), .4, .5, .88);
+  // soglia alta: brillano solo fiamme, LED e display, non i riflessi del metallo
+  const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), .3, .4, .97);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
 
@@ -369,26 +408,12 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     // colori: blu <-> fuoco
     accent.copy(COL.blue).lerp(COL.red, S.mode);
     glowC.copy(COL.cyan).lerp(COL.amber, S.mode);
-    sMat.color.copy(accent).lerp(glowC, .3);
-    sMat.opacity = .14 + wSm * .7;
     rim.color.copy(accent); under.color.copy(accent); haloM.color.copy(accent);
     dMat.color.copy(glowC);
     if (paint) paint.color.copy(COL.paintB).lerp(COL.paintR, S.mode);
     const wantEnv = S.mode > .5 ? 1 : 0;
     if (wantEnv !== envI) { envI = wantEnv; scene.environment = envs[envI]; }
 
-    // scie
-    const speed = (reduced ? 2 : 4) + wSm * 130, len = .3 + wSm * 10;
-    for (let i = 0; i < NS; i++) {
-      const d = sd[i];
-      d.z += speed * d.sp * dt;
-      if (d.z > 12) { d.z -= 100; d.a = rand(0, Math.PI * 2); }
-      dummy.position.set(Math.cos(d.a) * d.r, Math.sin(d.a) * d.r, d.z);
-      dummy.scale.set(1, 1, len * d.sp);
-      dummy.updateMatrix();
-      streaks.setMatrixAt(i, dummy.matrix);
-    }
-    streaks.instanceMatrix.needsUpdate = true;
 
     // posizione di ogni oggetto lungo la storia (con "pausa" attorno a ogni prodotto)
     const an = anchors();
@@ -426,8 +451,9 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     turbo.rotation.z = ex * .2;
 
     const cb = cur.bottle;
-    bottle.rotation.y = cb.ry + time * (reduced ? .12 : .35) + mx * .3;
-    bottle.rotation.z = -.1 + mx * .08;
+    // oscilla mostrando sempre l'etichetta sul fronte
+    bottle.rotation.y = cb.ry + (reduced ? 0 : Math.sin(time * .45) * .55) + mx * .35;
+    bottle.rotation.z = -.06 + mx * .05;
     bottle.rotation.x = cb.rx + my * .12;
 
     const cw = cur.wheel;
@@ -485,21 +511,19 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
       for (let i = 0; i < DN; i++) {
         dPos[i * 3 + 1] += dV[i] * dt;
         dPos[i * 3] += Math.sin(time * .4 + i) * dt * .08;
-        dPos[i * 3 + 2] += wSm * dt * 30;
-        if (dPos[i * 3 + 1] > 10 || dPos[i * 3 + 2] > 8) { dPos[i * 3 + 1] = -10; dPos[i * 3 + 2] = rand(-16, 4); dPos[i * 3] = rand(-16, 16); }
+        if (dPos[i * 3 + 1] > 10) { dPos[i * 3 + 1] = -10; dPos[i * 3 + 2] = rand(-16, 4); dPos[i * 3] = rand(-16, 16); }
       }
       dGeo.attributes.position.needsUpdate = true;
     }
 
-    // camera: si allarga e trema con la velocità
-    camera.fov = 38 + wSm * 22;
+    // camera: si allarga appena con la velocità (niente tremolio)
+    camera.fov = 38 + wSm * 5;
     camera.updateProjectionMatrix();
-    const shake = reduced ? 0 : wSm * wSm * .05;
-    camera.position.x += ((mx * .3 + rand(-shake, shake)) - camera.position.x) * .15;
-    camera.position.y += ((-my * .18 + rand(-shake, shake)) - camera.position.y) * .15;
+    camera.position.x += (mx * .3 - camera.position.x) * .08;
+    camera.position.y += (-my * .18 - camera.position.y) * .08;
     camera.lookAt(0, 0, -2);
 
-    bloom.strength = .38 + wSm * .45;
+    bloom.strength = .3 + wSm * .1;
     composer.render(dt);
   }
   renderer.setAnimationLoop(frame);

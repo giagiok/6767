@@ -161,46 +161,60 @@
 </aside>
 
 <!-- CONFIGURATORE ANTILAG -->
-<dialog id="cfg" aria-labelledby="cfgT">
+<dialog id="cfg" class="hud-dlg" aria-labelledby="cfgT">
   <div class="cfg-in">
-    <header class="d-head">
-      <h2 id="cfgT">Configura il tuo Antilag 2.0</h2>
+    <i class="dlg-scan" aria-hidden="true"></i>
+    <i class="cn tl" aria-hidden="true"></i><i class="cn tr" aria-hidden="true"></i><i class="cn bl" aria-hidden="true"></i><i class="cn br" aria-hidden="true"></i>
+    <header class="d-head" data-in>
+      <div>
+        <p class="kicker mono" data-scramble id="cfgK">// SEZ.B/02 — Configuratore</p>
+        <h2 id="cfgT" class="chrome">Antilag 2.0</h2>
+      </div>
       <button type="button" class="x" id="cfgX" aria-label="Chiudi">×</button>
     </header>
     <div class="cfg-b">
-      <fieldset>
-        <legend>Suono</legend>
+      <fieldset data-in>
+        <legend class="mono"><b>01</b> // Suono</legend>
         <div class="opts snd" id="snd"></div>
         <p class="note">Tocca un suono per ascoltarlo.</p>
       </fieldset>
-      <fieldset>
-        <legend>Intensità</legend>
-        <div class="opts" id="ints"></div>
+      <fieldset data-in>
+        <legend class="mono"><b>02</b> // Intensità</legend>
+        <div class="opts ints" id="ints"></div>
         <p class="note" id="intN"></p>
       </fieldset>
-      <fieldset>
-        <legend>Colore della fiamma: <span id="colN">Originale</span></legend>
+      <fieldset data-in>
+        <legend class="mono"><b>03</b> // Colore della fiamma: <span id="colN">Originale</span></legend>
         <div class="sw" id="cols"></div>
       </fieldset>
-      <div class="flame-prev" aria-hidden="true"><i id="flame"></i></div>
-      <label class="rng">Dimensione fiamma <output id="fV">2.4×</output><input id="rF" type="range" min="0.5" max="3.5" step="0.1"></label>
-      <label class="rng">Scoppiettio <output id="pV">25%</output><input id="rP" type="range" min="0" max="100" step="5"></label>
+      <div class="flame-prev" data-in aria-hidden="true">
+        <span class="fp-l mono">Anteprima // ALS</span><span class="fp-r mono" id="fpR">2.4× · 25%</span>
+        <i class="tip"></i><i id="flame"></i><i class="pops"></i>
+      </div>
+      <fieldset class="rngs" data-in>
+        <legend class="mono"><b>04</b> // Fiamma</legend>
+        <label class="rng"><span class="mono">Dimensione fiamma</span><output id="fV">2.4×</output><input id="rF" type="range" min="0.5" max="3.5" step="0.1"></label>
+        <label class="rng"><span class="mono">Scoppiettio</span><output id="pV">25%</output><input id="rP" type="range" min="0" max="100" step="5"></label>
+      </fieldset>
     </div>
-    <footer class="cfg-f">
-      <button type="button" class="btn ghost" id="cfgNo"><span>Annulla</span></button>
-      <button type="button" class="btn primary" id="cfgOk"><span>Aggiungi al carrello</span></button>
+    <footer class="cfg-f" data-in>
+      <button type="button" class="btn ghost" id="cfgNo">Annulla</button>
+      <button type="button" class="btn primary" id="cfgOk">Aggiungi al carrello</button>
     </footer>
   </div>
 </dialog>
 
 <!-- ORDINE COPIATO -->
-<dialog id="thx" aria-labelledby="thxT">
+<dialog id="thx" class="hud-dlg" aria-labelledby="thxT">
   <div class="thx-in">
-    <h2 id="thxT" class="chrome">Ordine pronto</h2>
-    <p id="thxMsg"></p>
-    <pre id="thxRecap"></pre>
+    <i class="dlg-scan" aria-hidden="true"></i>
+    <i class="cn tl" aria-hidden="true"></i><i class="cn tr" aria-hidden="true"></i><i class="cn bl" aria-hidden="true"></i><i class="cn br" aria-hidden="true"></i>
+    <p class="kicker mono" data-in data-scramble>// Ordine copiato</p>
+    <h2 id="thxT" class="chrome" data-in>Ordine pronto</h2>
+    <p id="thxMsg" data-in></p>
+    <pre id="thxRecap" data-in></pre>
     <p class="note" id="thxExtra"></p>
-    <div class="row">
+    <div class="row" data-in>
       <button type="button" class="btn ghost" id="thxAgain"><span>Copia di nuovo</span></button>
       <a class="btn primary" href="https://discord.gg/tqvYCmZY6s" target="_blank" rel="noopener"><span>Apri il Discord</span></a>
     </div>
