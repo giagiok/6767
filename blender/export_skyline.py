@@ -76,6 +76,28 @@ def flatten_pocket(bm, box, pad=.05):
     bm.normal_update()
     print('INCAVO riempito: vertici spostati', moved, 'su', len(inner))
 
+
+
+def mirror_paint(bm, me):
+    """la carrozzeria verniciata del lato destro (+Y, dove c'e' il serbatoio) diventa lo specchio del lato sinistro"""
+    sv = {i for i, m in enumerate(me.materials) if m and m.name.startswith('sv')}
+    geom = list(bm.verts) + list(bm.edges) + list(bm.faces)
+    bmesh.ops.bisect_plane(bm, geom=geom, plane_co=(0, 0, 0), plane_no=(0, 1, 0), dist=1e-5)
+    bm.faces.ensure_lookup_table()
+    right = [f for f in bm.faces if f.material_index in sv and f.calc_center_median().y > 1e-5]
+    left = [f for f in bm.faces if f.material_index in sv and f.calc_center_median().y < -1e-5]
+    bmesh.ops.delete(bm, geom=right, context='FACES')
+    dup = bmesh.ops.duplicate(bm, geom=left)
+    nf = [g for g in dup['geom'] if isinstance(g, bmesh.types.BMFace)]
+    nv = [g for g in dup['geom'] if isinstance(g, bmesh.types.BMVert)]
+    for v in nv:
+        v.co.y = -v.co.y
+    bmesh.ops.reverse_faces(bm, faces=nf)
+    seam = [v for v in bm.verts if abs(v.co.y) < 2e-4]
+    bmesh.ops.remove_doubles(bm, verts=seam, dist=2e-4)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+    print('SPECCHIO fiancata: tolte', len(right), 'facce, copiate', len(nf))
+
 # 1) pulizia
 for o in list(bpy.data.objects):
     if o.type in ('LIGHT', 'CAMERA') or o.name == 'Plane':
@@ -106,8 +128,7 @@ for o in meshes:
             any(not (BOX[0][0] < v.co.x < BOX[0][1] and BOX[1][0] < v.co.y < BOX[1][1] and BOX[2][0] < v.co.z < BOX[2][1]) for v in f.verts)]
     bmesh.ops.delete(bm, geom=kill, context='FACES')
     if o.name.split('.')[0] == 'Front side kit':
-        drop_islands(bm, CAP_BOX)          # sportellino del carburante: pezzo separato, toglierlo non tocca la carrozzeria
-        flatten_pocket(bm, CAP_BOX)        # e l'incavo sotto torna a filo della fiancata
+        mirror_paint(bm, o.data)           # fiancata destra = specchio della sinistra (niente serbatoio)
     bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
     bm.to_mesh(me)
     bm.free()

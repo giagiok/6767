@@ -16,7 +16,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { makeCar } from './car.js?v=20261214f';
+import { makeCar } from './car.js?v=20261214g';
 
 /* stato condiviso: app.js lo anima con GSAP */
 export const S = {
@@ -32,7 +32,7 @@ export const S = {
 
 const COL = {
   blue: new THREE.Color('#1f6bff'), cyan: new THREE.Color('#7fb2ff'),
-  red: new THREE.Color('#ff4d1a'), amber: new THREE.Color('#ffb36b'),
+  red: new THREE.Color('#d40000'), amber: new THREE.Color('#ff5c50'),
   paintB: new THREE.Color('#1c4fd0'), paintR: new THREE.Color('#8a0f08'),
   white: new THREE.Color('#ffffff'),
 };
@@ -209,14 +209,14 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   renderer.toneMappingExposure = .92;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x161719);      // grigio scuro (asfalto): lascia spazio a toni piu' scuri
-  scene.fog = new THREE.Fog(0x161719, 26, 120);
+  scene.background = new THREE.Color(0x222531);      // asfalto liscio, grigio-blu scuro
+  scene.fog = new THREE.Fog(0x222531, 26, 120);
 
   const camera = new THREE.PerspectiveCamera(38, 1, .1, 200);
   camera.position.set(0, 0, 9);
 
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const envs = [studio(pmrem, '#1f6bff'), studio(pmrem, '#ff4d1a')];
+  const envs = [studio(pmrem, '#1f6bff'), studio(pmrem, '#d40000')];
   scene.environment = envs[0];
   let envI = 0;
 
@@ -291,15 +291,17 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
         return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
       void main() {
         vec2 p = (vUv - vec2(.55, .44)) * vec2(1.9, 1.) + uMouse * .01;
-        // asfalto discreto: grana fine, inerti piu' chiari sparsi e chiazze larghe appena accennate
+        // asfalto liscio, quasi satinato: grana finissima appena percettibile, chiazze morbide e un riflesso largo
         vec2 w = vUv * vec2(520., 300.);
-        float fine = h2(floor(w / .34));
-        float grit = h2(floor(w / .95) + 17.);
-        float stone = step(.93, grit) * (.5 + .5 * h2(floor(w / .95) + 3.));
-        float blot = vn(w / 22.) * .6 + vn(w / 7.) * .4;
-        float tex = (fine - .5) * .16 + stone * .28 + (blot - .5) * .22;
-        // valori lineari (lo shader non converte da sRGB): base = #161719 grigio scuro
-        vec3 base = vec3(.0080, .0086, .0098) * (1. + tex);
+        float fine = h2(floor(w / .3));
+        float blot = vn(w / 26.) * .6 + vn(w / 9.) * .4;
+        float tex = (fine - .5) * .05 + (blot - .5) * .16;
+        // riflesso satinato: una luce larga e morbida in diagonale
+        float sheen = exp(-pow((vUv.x - .62) * 1.6 + (vUv.y - .58) * 1.1, 2.) * 6.) * .22;
+        // sfumatura: piu' scuro verso i bordi e in basso
+        float fade = 1. - smoothstep(.15, .85, length((vUv - vec2(.55, .55)) * vec2(1.3, 1.6))) * .45;
+        // valori lineari (lo shader non converte da sRGB): base = #222531
+        vec3 base = vec3(.0159, .0185, .0307) * (1. + tex + sheen) * fade;
         float l = exp(-dot(p, p) * 9.) * .006 + exp(-dot(p, p) * 2.2) * .003;
         vec3 col = base + vec3(.62, .68, .8) * l + uAcc * l * .12;
         gl_FragColor = vec4(col, 1.);
@@ -308,10 +310,10 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   back.position.set(0, 2, -150); back.renderOrder = -11; scene.add(back);
   const smoke = [];
   for (const [z, y, w, h, scale, speed, op, low, lum, seed] of [
-    [-110, 6, 380, 210, 1.1, .5, .15, .2, 1.35, .1],    // fondale lontano (piu' chiaro: prospettiva aerea)
-    [-70, 2, 260, 150, 1.4, .8, .1, .45, 1.05, .43],    // strato medio
-    [-40, -3, 170, 90, 1.8, 1.1, .07, .8, .8, .77],      // fumo basso, verso il suolo
-    [-20, -5, 110, 50, 2.3, 1.5, .025, .9, .62, .19],    // veli in primo piano (piu' scuri)
+    [-110, 6, 380, 210, 1.1, .5, .19, .2, 1.35, .1],    // fondale lontano (piu' chiaro: prospettiva aerea)
+    [-70, 2, 260, 150, 1.4, .8, .13, .45, 1.05, .43],    // strato medio
+    [-40, -3, 170, 90, 1.8, 1.1, .09, .8, .8, .77],      // fumo basso, verso il suolo
+    [-20, -5, 110, 50, 2.3, 1.5, .035, .9, .62, .19],    // veli in primo piano (piu' scuri)
   ]) {
     const m = new THREE.ShaderMaterial({
       uniforms: { ...bgU, uSeed: { value: seed }, uSpeed: { value: speed }, uScale: { value: scale }, uOp: { value: op }, uLow: { value: low }, uLum: { value: lum } },

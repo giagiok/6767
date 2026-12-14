@@ -75,7 +75,7 @@ $('#stage').innerHTML = P.map((p, i) => `
   <div class="pp"><p class="desc">${p.desc}</p></div>
   <div class="pp"><ul class="feats">${p.f.map(x => `<li>${x}</li>`).join('')}</ul></div>
   ${p.id === 'bd' ? '<div class="pp"><p class="save" id="save"></p></div>' : ''}
-  <div class="pp"><div class="mode" role="group" aria-label="Come paghi"><span class="mode-l">Pagamento</span><button type="button" data-mode="t" aria-pressed="${mode === 't'}"><i></i>Rintracciabili</button><button type="button" data-mode="n" aria-pressed="${mode === 'n'}"><i></i>Non rintracciabili</button></div></div>
+  <div class="pp"><div class="mode" role="group" aria-label="Come paghi"><button type="button" data-mode="t" aria-pressed="${mode === 't'}"><i></i>Rintracciabili</button><button type="button" data-mode="n" aria-pressed="${mode === 'n'}"><i></i>Non rintracciabili</button></div></div>
   <div class="pp"><div class="buy">
     <p class="price"><b class="pv" data-p="${p.id}">${fmt(p.t)}</b><small class="pm">Soldi rintracciabili</small></p>
     <button class="btn primary add mag" type="button" data-id="${p.id}">${CFG_IDS.includes(p.id) ? 'Configura e aggiungi' : 'Aggiungi al carrello'}</button>
@@ -293,7 +293,7 @@ function showDlg(d) {
   const p = d.firstElementChild, scan = $('.dlg-scan', p), items = $$('[data-in]', p);
   G.killTweensOf([p, scan, ...items]);
   // configuratore: di traverso, da sinistra verso destra (l'auto 3D è a destra)
-  if (d.id === 'cfg') G.set(p, innerWidth > 900 ? { transformPerspective: 950, rotationY: 27, rotationX: 4, rotationZ: -1.2, transformOrigin: '0% 50%' } : { rotationY: 0, rotationX: 0 });
+  if (d.id === 'cfg') G.set(p, innerWidth > 900 ? { transformPerspective: 1250, rotationY: 19, rotationX: 2.5, rotationZ: -.6, transformOrigin: '0% 50%' } : { rotationY: 0, rotationX: 0 });
   G.timeline()
     .fromTo(p, { clipPath: 'inset(50% 0% 50% 0%)', scaleX: .92, opacity: 1 }, { clipPath: 'inset(0% 0% 0% 0%)', scaleX: 1, duration: .75, ease: 'expo.inOut' }, 0)
     .fromTo(scan, { top: '50%', opacity: 1 }, { top: '100%', opacity: 0, duration: .75, ease: 'expo.inOut' }, 0)
@@ -311,10 +311,9 @@ function hideDlg(d, after) {
     .fromTo(scan, { top: '0%', opacity: 1 }, { top: '50%', duration: .4, ease: 'expo.in' }, .05)
     .to(p, { clipPath: 'inset(50% 0% 50% 0%)', scaleX: .92, duration: .4, ease: 'expo.in' }, .05);
 }
-[thx, $('#cfg')].forEach(d => {
-  d.addEventListener('cancel', e => { e.preventDefault(); d === thx ? hideDlg(thx) : closeCfg(); });
-  d.addEventListener('click', e => { if (e.target === d) d === thx ? hideDlg(thx) : closeCfg(); });
-});
+thx.addEventListener('cancel', e => { e.preventDefault(); hideDlg(thx); });
+thx.addEventListener('click', e => { if (e.target === thx) hideDlg(thx); });
+$('#cfg').addEventListener('cancel', e => e.preventDefault());       // il configuratore si chiude solo con la X
 
 /* ---------- configuratore Antilag (Antilag 2.0 e Bundle Performance) ---------- */
 const dlg = $('#cfg');
@@ -355,10 +354,11 @@ function openCfg(k, id) {
   dlg.classList.toggle('red', (l ? l.m : mode) === 'n');
   $('#cfgT').textContent = 'Configura il tuo Antilag 2.0' + (id === 'bd' ? ' · Bundle' : '');
   $('#cfgOk').textContent = k ? 'Salva modifiche' : 'Aggiungi al carrello';
+  document.body.classList.add('cfg-on');
   sync(); showDlg(dlg); $('.cfg-b', dlg).scrollTop = 0;
   if (scene) scene.carShow(true);           // la Skyline appare (prima ologramma, poi reale)
 }
-function closeCfg() { stopSnd(); if (scene) scene.carShow(false); hideDlg(dlg); }
+function closeCfg() { stopSnd(); document.body.classList.remove('cfg-on'); if (scene) scene.carShow(false); hideDlg(dlg); }
 dlg.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.s !== undefined) { st.s = +b.dataset.s; playSnd(st.s); if (scene) scene.carBurst(); }
@@ -370,7 +370,7 @@ dlg.addEventListener('click', e => {
 $('#rF').addEventListener('input', e => { st.f = +e.target.value; sync(); });
 $('#rP').addEventListener('input', e => { st.p = +e.target.value; sync(); });
 $('#cfgX').onclick = $('#cfgNo').onclick = closeCfg;
-dlg.addEventListener('close', () => { stopSnd(); if (scene) scene.carShow(false); });
+dlg.addEventListener('close', () => { stopSnd(); document.body.classList.remove('cfg-on'); if (scene) scene.carShow(false); });
 $('#cfgOk').onclick = () => {
   const adding = !editK;
   if (editK) { const l = cart.find(x => x.k === editK); if (l) l.cfg = { ...st }; }
@@ -454,7 +454,7 @@ function setSection(code, tag) {
 const pre = { p: 0, target: 0 };
 async function loadScene() {
   try {
-    const mod = await import('./scene.js?v=20261214f');
+    const mod = await import('./scene.js?v=20261214g');
     Object.assign(mod.S, { mode: S.mode, assemble: ANIM ? 0 : 1, q: S.q });
     S = mod.S;
     scene = await mod.initScene($('#gl'), { reduced: RM, onProgress: f => { pre.target = f; } });
@@ -675,14 +675,14 @@ function setupMotion() {
   };
   shopST = ScrollTrigger.create({
     trigger: '#acquisti', start: 'top top', end: () => '+=' + innerHeight * (n - 1) * .7, pin: true,
-    animation: tl, scrub: .5,
+    animation: tl, scrub: 1.1,
     onUpdate: self => showProduct(Math.min(n - 1, Math.round(self.progress * (n - 1)))),
   });
   const prodY = i => shopST.start + (shopST.end - shopST.start) * i / (n - 1) + (i ? 0 : 1);
-  const goProduct = (i, dur = .9) => lenis
-    ? lenis.scrollTo(prodY(i), { duration: dur, easing: t => 1 - Math.pow(1 - t, 3), lock: true })
+  const goProduct = (i, dur = 1.7) => lenis
+    ? lenis.scrollTo(prodY(i), { duration: dur, easing: t => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2), lock: true })
     : scrollTo({ top: prodY(i), behavior: 'smooth' });
-  $$('#pnav button').forEach(b => b.onclick = () => goProduct(+b.dataset.go, 1.1));
+  $$('#pnav button').forEach(b => b.onclick = () => goProduct(+b.dataset.go, 1.8));
   // una scrollata = un prodotto: dentro il negozio la rotellina/trackpad passa al prodotto vicino;
   // al primo e all'ultimo lo scroll torna normale, cosi' si entra e si esce senza blocchi
   let stepUntil = 0, stepTarget = 0;
@@ -696,7 +696,7 @@ function setupMotion() {
     if (!busy && (nxt < 0 || nxt > n - 1)) return;
     e.preventDefault(); e.stopImmediatePropagation();
     if (busy) return;
-    stepTarget = nxt; stepUntil = performance.now() + 750;
+    stepTarget = nxt; stepUntil = performance.now() + 1500;
     goProduct(nxt);
   }, { capture: true, passive: false });
 

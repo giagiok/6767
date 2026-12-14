@@ -159,8 +159,8 @@ void main() {
   float fr = pow(1. - abs(dot(normalize(vN), normalize(vV))), 2.);
   float scan = .55 + .45 * step(.5, fract(vWP.y * 3. - uTime * 1.6));
   float front = smoothstep(4., 0., uHoloR - d);
-  vec3 col = uCol * ((.3 + fr * 1.5) * scan + front * 1.6);
-  gl_FragColor = vec4(col, clamp(.3 + fr * .6 + front, 0., 1.) * .9);
+  vec3 col = uCol * ((.035 + fr * .7) * scan + front * 1.1);
+  gl_FragColor = vec4(col, clamp(.05 + fr * .5 + front * .7, 0., 1.) * .8);
 }`;
 
 const HOLO_VS = `
@@ -272,14 +272,14 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
   const parkHolo = new THREE.ShaderMaterial({ uniforms: parkU, vertexShader: PARK_VS, fragmentShader: PARK_FS, transparent: true,
     depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false });
   const parkLights = [];
-  let park = null, parkMax = 1;
+  let park = null, parkMax = 1, garageAmb = null;
   // asfalto: grana, inerti e chiazze (texture generata, si ripete sul piazzale)
   const asphaltTex = (() => {
     const c = document.createElement('canvas'); c.width = c.height = 512;
     const x = c.getContext('2d'), im = x.createImageData(512, 512);
     for (let i = 0; i < 512 * 512; i++) {
-      const n = Math.random(), st = Math.random() < .035 ? 40 + Math.random() * 50 : 0;
-      const v = 52 + n * 26 + st;
+      const n = Math.random(), st = Math.random() < .01 ? 25 + Math.random() * 25 : 0;
+      const v = 150 + n * 22 + st;
       im.data[i * 4] = v; im.data[i * 4 + 1] = v; im.data[i * 4 + 2] = v * 1.04; im.data[i * 4 + 3] = 255;
     }
     x.putImageData(im, 0, 0);
@@ -288,25 +288,30 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
       const g = x.createRadialGradient(0, 0, 0, 0, 0, 1);
       const px = Math.random() * 512, py = Math.random() * 512, r = 18 + Math.random() * 60;
       x.save(); x.translate(px, py); x.scale(r, r * (.5 + Math.random() * .6));
-      g.addColorStop(0, 'rgba(0,0,0,.28)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      g.addColorStop(0, 'rgba(0,0,0,.16)'); g.addColorStop(1, 'rgba(0,0,0,0)');
       x.fillStyle = g; x.beginPath(); x.arc(0, 0, 1, 0, 7); x.fill(); x.restore();
     }
     const t = new THREE.CanvasTexture(c);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(16, 16); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, 1); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
     return t;
   })();
   const PLOOK = {
-    Paint: { color: '#c9ccd2', roughness: .78, emissive: '#ffffff', emissiveIntensity: .015 },
-    PaintYellow: { color: '#c9a227', roughness: .75 },
-    Concrete: { color: '#606267', roughness: .92 },
-    Planter: { color: '#0c100d', roughness: 1 },
-    Bollard: { color: '#d4a514', roughness: .45, metalness: .2 },
-    BollardCap: { color: '#131315', roughness: .6 },
-    Shrub: { color: '#14211a', roughness: .95 },
-    Metal: { color: '#3a3f47', roughness: .36, metalness: .85 },
-    LampGlow: { color: '#ffffff', emissive: '#eef4ff', emissiveIntensity: 3.2, toneMapped: false },
-    Asphalt: { color: '#3a3b3f', roughness: .94, map: asphaltTex, transparent: true, depthWrite: false },
+    Floor: { color: '#8c909a', roughness: .42, metalness: .05, map: asphaltTex, transparent: true, depthWrite: false },
+    Ceiling: { color: '#8a8d95', roughness: .92 },
+    Wall: { color: '#c8c7d6', roughness: .85 },
+    WallBase: { color: '#24262b', roughness: .8 },
+    Paint: { color: '#d4d7dd', roughness: .6, emissive: '#ffffff', emissiveIntensity: .015 },
+    PaintBlue: { color: '#2449c4', roughness: .6, emissive: '#1d46d8', emissiveIntensity: .06 },
+    Column: { color: '#e4e4ea', roughness: .7 },
+    ColumnBase: { color: '#2c2e33', roughness: .75 },
+    Sign: { color: '#1f4fd8', roughness: .4, emissive: '#1f4fd8', emissiveIntensity: .25 },
+    Duct: { color: '#8d9096', roughness: .35, metalness: .75 },
+    Pipe: { color: '#54575d', roughness: .45, metalness: .6 },
+    Fixture: { color: '#b9bcc2', roughness: .5, metalness: .3 },
+    Tube: { color: '#ffffff', emissive: '#f2f6ff', emissiveIntensity: 2.6, toneMapped: false },
+    Exit: { color: '#0a7a2a', emissive: '#1dff6a', emissiveIntensity: 1.6, toneMapped: false },
   };
+
   // ogni materiale del parcheggio: dietro l'onda e' fisico (con un bordo luminoso), davanti non c'e';
   // l'asfalto davanti all'onda mostra una griglia olografica
   const parkify = (m, ground) => {
@@ -332,7 +337,7 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
     };
     m.customProgramCacheKey = () => 'park' + (ground ? 'g' : 'o');
   };
-  const loadPark = () => loader.loadAsync('models/parking.glb?v=20261214f').then(g => {
+  const loadPark = () => loader.loadAsync('models/parking.glb?v=20261214g').then(g => {
     park = g.scene;
     const made = {};
     const meshes = [];
@@ -343,13 +348,13 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
         if (!made[n]) {
           const mm = new THREE.MeshStandardMaterial({ name: n });
           for (const [k, v] of Object.entries(L)) { if (k === 'color' || k === 'emissive') mm[k].set(v); else mm[k] = v; }
-          parkify(mm, n === 'Asphalt');
+          parkify(mm, n === 'Floor');
           made[n] = mm;
         }
         o.material = made[n];
       }
       o.frustumCulled = false;
-      if (n === 'Asphalt') { o.renderOrder = -2; continue; }
+      if (n === 'Floor') { o.renderOrder = -2; continue; }
       const h = new THREE.Mesh(o.geometry, parkHolo);       // copia olografica
       h.renderOrder = 9; h.frustumCulled = false; o.add(h);
     }
@@ -357,8 +362,10 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
     const lamps = [];
     park.traverse(o => { if (o.name.startsWith('Lamp_')) lamps.push(o); });
     lamps.sort((p, q) => p.position.lengthSq() - q.position.lengthSq());
-    for (const lp of lamps.slice(0, 3)) {
-      const sl = new THREE.SpotLight(0xe8f0ff, 0, 60, .62, .9, 1.4);
+    garageAmb = new THREE.HemisphereLight(0xe4eaff, 0x3a3d46, 0);
+    park.add(garageAmb);
+    for (const lp of lamps.slice(0, 6)) {
+      const sl = new THREE.SpotLight(0xeef3ff, 0, 70, 1.05, 1, 1.3);
       sl.position.copy(lp.position);
       sl.target.position.set(lp.position.x, 0, lp.position.z);
       park.add(sl, sl.target);
@@ -377,7 +384,7 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
   const loader = sharedLoader || new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/libs/draco/gltf/'));
   let loading = false, shadowM = null;
   let parkP = null;
-  const startLoad = () => { if (loading) return; loading = true; parkP = loadPark(); loader.loadAsync('models/skyline.glb?v=20261214f').then(g => {
+  const startLoad = () => { if (loading) return; loading = true; parkP = loadPark(); loader.loadAsync('models/skyline.glb?v=20261214g').then(g => {
     const car = g.scene;
     holder.add(car);
     car.add(makePlate());
@@ -547,7 +554,8 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
       parkU.uHoloR.value = R * ease(clamp01((a - .08) / .6));
       parkU.uRad.value = R * ease(clamp01((a - .36) / .64));
       const lit = clamp01((a - .6) / .4);
-      parkLights.forEach(l => { l.intensity = 420 * lit * sc * sc / 6.25; });
+      parkLights.forEach(l => { l.intensity = 210 * lit * sc * sc / 6.25; });
+      if (garageAmb) garageAmb.intensity = 2.3 * lit;
     }
 
     // fiammate: solo quando l'auto è reale

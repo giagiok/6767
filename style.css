@@ -7,7 +7,7 @@
 @property --acc2 { syntax: '<color>'; inherits: true; initial-value: #7fb2ff; }
 
 :root {
-  --bg: #000000;
+  --bg: #222531;
   --panel: #07080c;
   --panel2: #0c0e14;
   --ink: #eef1f7;           /* testo */
@@ -29,7 +29,7 @@
   /* cromo con piu' blu: riflesso argento in alto, meta' inferiore in blu acciaio */
   --chrome-g: linear-gradient(180deg, #f6f8fc 0%, #d3d9e4 14%, #8a93a6 30%, #3e4658 44%, #5f6b85 48%, #d4dbe8 53%, #9aa6bc 63%, #6a7fae 76%, #4c6cc4 86%, #8fb0f0 95%, #dfe8fa 100%);
 }
-body.red, .red { --acc: #ff4d1a; --acc2: #ffb36b; }   /* soldi non rintracciabili = fuoco */
+body.red, .red { --acc: #d40000; --acc2: #ff5c50; }   /* soldi non rintracciabili = rosso Ferrari (Rosso Corsa) */
 
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; background: #000; }
@@ -507,3 +507,7 @@ body.glitch::before { animation: glitch-veil .5s steps(1, end) both; }
 /* nessuna scritta selezionabile col cursore; i campi del modulo restano utilizzabili */
 body { -webkit-user-select: none; user-select: none; }
 input, textarea, select, [contenteditable], .thx-in pre { -webkit-user-select: text; user-select: text; }
+
+/* configuratore aperto: dietro al menu solo l'auto e il parcheggio, niente testi del prodotto */
+#acquisti { transition: opacity .45s ease, visibility .45s; }
+body.cfg-on #acquisti { opacity: 0; visibility: hidden; }
