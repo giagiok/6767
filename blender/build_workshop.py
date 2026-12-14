@@ -138,21 +138,21 @@ cyl('Beam', (2.8, 0, CH - .5), .06, Y1 - Y0 - .4, 8, rx=math.pi / 2, caps=False)
 LAMPS = []
 
 
-def tube(c, length, col, rz=0.):
-    x, y, z = c
-    box('Fixture', (x, y, z + .05), (length, .2, .08), rz=rz)
-    box('Tube' + col, (x, y, z), (length - .08, .12, .03), rz=rz)
-    dx, dy = math.cos(rz) * length * .42, math.sin(rz) * length * .42
-    for s in (1, -1):
-        box('Beam', (x + s * dx, y + s * dy, (z + CH) / 2), (.02, .02, CH - z))
-    LAMPS.append((col, (x, y, z - .1)))
+def tube(x, y, length, col):
+    """plafoniera LED montata a filo del soffitto, parallela alle travi (lungo X)"""
+    z = CH - .02
+    box('Fixture', (x, y, z - .05), (length, .24, .1))                 # corpo in alluminio
+    box('Tube' + col, (x, y, z - .105), (length - .1, .14, .012))      # diffusore acceso
+    for s_ in (1, -1):                                                 # staffe di fissaggio
+        box('Beam', (x + s_ * (length / 2 - .2), y, z - .01), (.08, .3, .02))
+    LAMPS.append((col, (x, y, z - .35)))
 
 
-tube((-1.0, -2.2, 3.55), 3.4, 'Blue', rz=0.15)
-tube((3.5, 3.0, 3.7), 3.6, 'Purple', rz=-.1)
-tube((-6.5, 3.5, 3.9), 2.8, 'Purple')
-tube((-7.0, -5.0, 3.9), 2.8, 'Blue')
-tube((-2.0, 7.5, 3.8), 3.0, 'Blue', rz=.1)
+# due file ordinate fra le travi: blu a sinistra della camera (Y < 0), viola a destra (Y > 0)
+for x in (-7.5, -2.5, 2.5):
+    tube(x, -5.0, 3.2, 'Blue')
+    tube(x, 1.0, 3.2, 'Purple')
+tube(-7.5, 7.0, 3.2, 'Blue')
 
 # ---------------------------------------------------------------- ponte sollevatore a due colonne
 for s in (1, -1):

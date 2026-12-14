@@ -252,20 +252,23 @@ function shopTextures() {
   const g = (o, v) => { o.c[0] = o.c[1] = o.c[2] = Math.min(1, Math.max(0, v)); };
   return {
     // cemento: grana, chiazze, piccoli pori
-    concrete: build(256, (u, v, o) => {
-      const n = fbm(u, v, 4, 5, 1), pit = hash(Math.floor(u * 180), Math.floor(v * 180), 3) > .965 ? 1 : 0, st = fbm(u, v, 2, 3, 9);
-      g(o, .72 + n * .32 - pit * .18 - st * .08); o.r = .82 + n * .14; o.h = n * .7 - pit * .3;
-    }, 3),
+    concrete: build(512, (u, v, o) => {
+      const n = fbm(u, v, 4, 6, 1), fine = vn(u * 256, v * 256, 256, 256, 2), pit = hash(Math.floor(u * 300), Math.floor(v * 300), 3) > .97 ? 1 : 0;
+      const st = fbm(u, v, 2, 3, 9), crack = Math.max(0, .035 - Math.abs(fbm(u, v, 3, 4, 8) - .5)) * 18;
+      g(o, .7 + n * .3 + fine * .06 - pit * .2 - st * .1 - crack * .25); o.r = .8 + n * .12 + fine * .06; o.h = n * .6 + fine * .15 - pit * .3 - crack * .4;
+    }, 4),
     // blocchi di cemento verniciati (pareti): fughe in rilievo, vernice un po' irregolare
-    blocks: build(256, (u, v, o) => {
+    blocks: build(512, (u, v, o) => {
       let bx = u * 5, by = v * 10;
       if (Math.floor(by) % 2) bx += .5;
       const fx = bx - Math.floor(bx), fy = by - Math.floor(by);
       const e = Math.min(Math.min(fx, 1 - fx) * 5 / 1, Math.min(fy, 1 - fy) * 10 / 2);   // distanza dalla fuga
       const groove = 1 - Math.min(1, e / .045);
-      const n = fbm(u, v, 6, 4, 11), dirt = fbm(u, v, 2, 3, 13);
-      g(o, .86 + n * .16 - groove * .35 - dirt * .1); o.r = .7 + n * .15 + groove * .15; o.h = .7 - groove * .6 + n * .15;
-    }, 4),
+      const n = fbm(u, v, 6, 5, 11), dirt = fbm(u, v, 2, 4, 13), fine = vn(u * 256, v * 256, 256, 256, 14);
+      const bid = hash(Math.floor(bx), Math.floor(by), 15);                   // ogni blocco una tonalita' leggermente diversa
+      g(o, .84 + n * .14 + (bid - .5) * .07 + fine * .05 - groove * .38 - dirt * .14);
+      o.r = .68 + n * .14 + groove * .18 + fine * .05; o.h = .72 - groove * .62 + n * .14 + fine * .08;
+    }, 6),
     // resina del pavimento: lucida, scaglie colorate, graffi e segni di gomme
     epoxy: build(512, (u, v, o) => {
       const n = fbm(u, v, 3, 4, 21), cell = hash(Math.floor(u * 260), Math.floor(v * 260), 22);
@@ -276,14 +279,14 @@ function shopTextures() {
       o.r = .16 + n * .12 + scr * .2 + tyre * .3; o.h = .5 + flake * .3 - scr * .15;
     }, 1.5),
     // vernice su metallo: graffi, scheggiature, leggera buccia d'arancia
-    paint: build(256, (u, v, o) => {
+    paint: build(512, (u, v, o) => {
       const n = fbm(u, v, 8, 4, 31), chip = Math.max(0, fbm(u, v, 6, 4, 32) - .66) * 5;
       const scr = Math.max(0, vn(u * 4, v * 200, 4, 200, 33) - .9) * 8;
       g(o, .86 + n * .1 + Math.min(1, chip) * .5 + scr * .3);
       o.r = .32 + n * .14 - Math.min(1, chip) * .1 + scr * .2; o.h = .6 + n * .08 - Math.min(1, chip) * .4 - scr * .3;
     }, 2),
     // acciaio spazzolato
-    steel: build(256, (u, v, o) => {
+    steel: build(512, (u, v, o) => {
       const s = vn(u * 4, v * 256, 4, 256, 41) * .6 + vn(u * 8, v * 128, 8, 128, 42) * .4;
       g(o, .78 + s * .26); o.r = .16 + s * .16; o.h = .5 + s * .2;
     }, 1),
@@ -293,14 +296,14 @@ function shopTextures() {
       g(o, .85 + n * .25); o.r = .78 + n * .18; o.h = n;
     }, 1.5),
     // cartone: fibre, ondulazione, nastro adesivo
-    cardboard: build(256, (u, v, o) => {
+    cardboard: build(512, (u, v, o) => {
       const fib = vn(u * 8, v * 96, 8, 96, 61), n = fbm(u, v, 4, 4, 62);
       const tape = v > .44 && v < .56 ? 1 : 0;
       o.c[0] = .9 + fib * .14 + n * .1 + tape * .12; o.c[1] = .86 + fib * .12 + n * .08 + tape * .14; o.c[2] = .8 + fib * .1 + n * .05 + tape * .16;
       o.r = tape ? .35 : .9 - fib * .1; o.h = .5 + Math.sin(u * Math.PI * 2 * 40) * .1 * (1 - tape) + fib * .1;
     }, 2),
     // metallo unto (motore): sporco, macchie d'olio
-    grime: build(256, (u, v, o) => {
+    grime: build(512, (u, v, o) => {
       const n = fbm(u, v, 4, 5, 71), oil = Math.max(0, fbm(u, v, 2, 3, 72) - .55) * 2.5;
       g(o, .55 + n * .55 - oil * .35); o.r = .55 + n * .3 - oil * .4; o.h = n;
     }, 3),
@@ -425,7 +428,7 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
     Wall: { color: '#1a2140', roughness: .85 },
     WallLow: { color: '#3a4462', roughness: .7 },
     Trim: { color: '#0d1018', roughness: .6 },
-    Glass: { color: '#1b2c5a', emissive: '#3c6dff', emissiveIntensity: .55, roughness: .1, metalness: .4 },
+    Glass: { color: '#0d1630', emissive: '#2a4fb8', emissiveIntensity: .22, roughness: .08, metalness: .5 },
     Frame: { color: '#1a1d24', roughness: .5, metalness: .6 },
     Door: { color: '#262b36', roughness: .6, metalness: .4 },
     Neon: { color: '#ffffff', emissive: '#4a8cff', emissiveIntensity: 2.4, toneMapped: false },
@@ -475,13 +478,13 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
   };
   // quale texture e con che scala (metri per ripetizione) usa ogni materiale dell'officina
   const TEXOF = {
-    Floor: ['epoxy', 3.2, .5], Wall: ['blocks', 2.2, .8], WallLow: ['concrete', 2.2, .8], Ceiling: ['concrete', 3, .6], Trim: ['paint', 1, .5],
+    Floor: ['epoxy', 3.2, .6], Wall: ['blocks', 2.2, 1.1], WallLow: ['concrete', 2.2, 1], Ceiling: ['concrete', 3, .8], Trim: ['paint', 1, .5],
     Frame: ['paint', 1.2, .5], Door: ['paint', 1.4, .6], Fixture: ['paint', 1, .4], Beam: ['paint', 1.4, .5], Shelf: ['paint', 1, .6],
     LiftBlue: ['paint', .9, .8], DrawerBlue: ['paint', .7, .7], Steel: ['steel', .5, .4], Rim: ['steel', .4, .5], Trophy: ['steel', .3, .3],
     Rubber: ['rubber', .35, .8], Engine: ['grime', .6, 1], Cardboard: ['cardboard', .5, .8], Cloth: ['cloth', 1.6, .9],
   };
   let shopTex = null;
-  const loadPark = () => loader.loadAsync('models/workshop.glb?v=20261214m').then(g => {
+  const loadPark = () => loader.loadAsync('models/workshop.glb?v=20261214n').then(g => {
     park = g.scene;
     const made = {};
     const meshes = [];
@@ -517,7 +520,7 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
     park.traverse(o => {
       if (!o.name.startsWith('Lamp')) return;
       const purple = o.name.includes('Purple');
-      const pl = new THREE.PointLight(purple ? 0xb15cff : 0x5c95ff, 0, 0, 1.7);
+      const pl = new THREE.PointLight(purple ? 0xb15cff : 0x5c95ff, 0, 0, 1.25);
       pl.position.copy(o.position);
       pl.userData.k = purple ? 1.1 : 1;
       park.add(pl); parkLights.push(pl);
@@ -535,7 +538,7 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
   const loader = sharedLoader || new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/libs/draco/gltf/'));
   let loading = false, shadowM = null;
   let parkP = null;
-  const startLoad = () => { if (loading) return; loading = true; parkP = loadPark(); loader.loadAsync('models/skyline.glb?v=20261214m').then(g => {
+  const startLoad = () => { if (loading) return; loading = true; parkP = loadPark(); loader.loadAsync('models/skyline.glb?v=20261214n').then(g => {
     const car = g.scene;
     holder.add(car);
     car.add(makePlate());
@@ -701,12 +704,12 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
       const sc = root.scale.x;
       park.updateMatrixWorld(true);
       parkU.uCenter.value.setFromMatrixPosition(park.matrixWorld);
-      const R = parkMax * sc;
+      const R = parkMax * sc * 1.25;            // l'onda finisce oltre i muri: niente ologramma rimasto in fondo
       parkU.uHoloR.value = R * ease(clamp01((a - .08) / .6));
       parkU.uRad.value = R * ease(clamp01((a - .36) / .64));
       const lit = clamp01((a - .6) / .4);
-      parkLights.forEach(l => { l.intensity = 75 * l.userData.k * lit * sc * sc / 6.25; });
-      if (garageAmb) garageAmb.intensity = 1.5 * lit;
+      parkLights.forEach(l => { l.intensity = 34 * l.userData.k * lit * sc * sc / 6.25; });
+      if (garageAmb) garageAmb.intensity = 1.9 * lit;
       // nel garage la nebbia si allontana: si vedono le file di pilastri e luci in profondita'
       if (scene.fog) { const g = clamp01((a - .3) / .7); scene.fog.near = 26 + 20 * g; scene.fog.far = 120 + 60 * g; }
     }

@@ -371,7 +371,7 @@ dialog.hud-dlg[open]::backdrop { animation: bdIn .5s ease both; }
 #cfg { margin: auto auto auto max(3.5vw, .6rem); }
 #cfg::backdrop { background: linear-gradient(90deg, rgba(0, 0, 0, .82) 0%, rgba(0, 0, 0, .55) 38%, rgba(0, 0, 0, .05) 62%, transparent 75%); backdrop-filter: none; }
 @media (max-width: 900px) { #cfg { margin: auto auto .6rem; } #cfg::backdrop { background: linear-gradient(0deg, rgba(0, 0, 0, .85) 45%, transparent 75%); } #cfg .cfg-in { max-height: 62svh; } }
-#cfg .cfg-in { width: min(600px, calc(100vw - 1.2rem)); overflow: hidden; background: linear-gradient(170deg, #0a0e1a 0%, #05070d 55%, #03040a 100%); }
+#cfg .cfg-in { width: min(600px, calc(100vw - 1.2rem)); overflow: hidden; background: #070a12; }
 #cfg .cfg-in::before { display: none; }
 .cfg-stripes { position: absolute; inset: 0; pointer-events: none; z-index: 0;
   background: repeating-linear-gradient(115deg, color-mix(in srgb, var(--acc) 9%, transparent) 0 26px, transparent 26px 92px);
@@ -519,3 +519,22 @@ html.turbo-hover, html.turbo-hover * { cursor: pointer; }
 .turbo-tip { position: fixed; left: 0; top: 0; z-index: 3; margin: 0; display: flex; align-items: center; gap: .55rem; pointer-events: none; opacity: 0;
   font-size: .7rem; letter-spacing: .18em; color: var(--acc2); white-space: nowrap; text-shadow: 0 0 12px color-mix(in srgb, var(--acc) 60%, transparent); }
 .turbo-tip i { width: 7px; height: 7px; border-radius: 50%; background: var(--acc2); box-shadow: 0 0 10px var(--acc2); animation: blink 1.4s steps(2) infinite; }
+
+/* menu Antilag: fondo a tinta unica, niente righe */
+#cfg .cfg-stripes { display: none; }
+
+/* separatore fra un prodotto e l'altro (scorre con le schede) */
+.sep { grid-area: 1 / 1; align-self: center; position: relative; display: grid; justify-items: start; gap: .8rem; pointer-events: none; opacity: 0;
+  margin-left: clamp(0px, 6vw, 150px); will-change: transform, opacity; }
+.sep-n { font: italic 900 expanded clamp(6rem, 15vw, 15rem)/.8 var(--big); color: transparent; letter-spacing: -.03em;
+  -webkit-text-stroke: 1px color-mix(in srgb, var(--acc2) 45%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--acc) 22%, transparent), transparent 70%); -webkit-background-clip: text; background-clip: text; }
+.sep-l { font-size: .72rem; letter-spacing: .2em; color: var(--acc2); }
+.sep-line { position: relative; display: block; width: min(70vw, 900px); height: 9px;
+  background: linear-gradient(90deg, var(--acc), color-mix(in srgb, var(--acc) 25%, transparent) 60%, transparent) 0 50% / 100% 1px no-repeat,
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--acc2) 50%, transparent) 0 1px, transparent 1px 28px) 0 0 / 100% 9px no-repeat;
+  -webkit-mask: linear-gradient(90deg, #000 55%, transparent); mask: linear-gradient(90deg, #000 55%, transparent); }
+.sep-line b { position: absolute; top: 1px; left: 0; width: 7px; height: 7px; border-radius: 50%; background: #fff; box-shadow: 0 0 12px var(--acc2), 0 0 24px var(--acc);
+  animation: sepScan 2.6s cubic-bezier(.6, 0, .4, 1) infinite; }
+@keyframes sepScan { from { left: 0; } to { left: 60%; } }
+@media (max-aspect-ratio: 21/20) { .sep { margin-left: 0; } }

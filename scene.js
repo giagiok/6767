@@ -16,7 +16,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { makeCar } from './car.js?v=20261214m';
+import { makeCar } from './car.js?v=20261214n';
 
 /* stato condiviso: app.js lo anima con GSAP */
 export const S = {
@@ -385,7 +385,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     g.scene.position.sub(c);
     h.userData.unit = size / Math.max(sz.x, sz.y, sz.z);
     h.position.set(0, 0, -30); h.scale.setScalar(.001);
-    prep(g.scene); prodHolo(g.scene); scene.add(h);
+    prep(g.scene); scene.add(h);
     return h;
   }
   const bottle = holder(gN, 3.75);

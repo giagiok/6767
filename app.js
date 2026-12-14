@@ -470,7 +470,7 @@ function setSection(code, tag) {
 const pre = { p: 0, target: 0 };
 async function loadScene() {
   try {
-    const mod = await import('./scene.js?v=20261214m');
+    const mod = await import('./scene.js?v=20261214n');
     Object.assign(mod.S, { mode: S.mode, assemble: ANIM ? 0 : 1, q: S.q });
     S = mod.S;
     scene = await mod.initScene($('#gl'), { reduced: RM, onProgress: f => { pre.target = f; } });
@@ -660,7 +660,20 @@ function setupMotion() {
     .from('#tele, #pnav', { opacity: 0, y: 30, duration: .4 }, .45);
   // i prodotti scorrono in verticale insieme ai loro modelli 3D: il successivo sale dal basso
   const turboTip = $('#turboTip');
+  // fra un prodotto e l'altro: separatore con il numero del prodotto in arrivo, linea a tacche e scansione
+  const seps = P.slice(1).map((p, k) => {
+    const el = document.createElement('div');
+    el.className = 'sep'; el.setAttribute('aria-hidden', 'true');
+    el.innerHTML = `<span class="sep-n">${pad2(k + 2)}</span><span class="sep-l mono">// SEZ.B/${pad2(k + 2)} — ${p.name}</span><i class="sep-line"><b></b></i>`;
+    $('#stage').appendChild(el);
+    return el;
+  });
   const placeCards = q => {
+    seps.forEach((el, k) => {
+      const dd = k + .5 - q;
+      el.style.transform = `translate3d(0,${(dd * 135).toFixed(3)}vh,0)`;
+      el.style.opacity = Math.max(0, 1 - Math.abs(dd) * 1.9).toFixed(3);
+    });
     panels.forEach((p, i) => {
       const dd = i - q;
       p.style.transform = `translate3d(0,${(dd * 135).toFixed(3)}vh,0)`;
