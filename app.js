@@ -77,7 +77,7 @@ $('#stage').innerHTML = P.map((p, i) => `
   <div class="pp"><p class="p-idx mono"><b>${pad2(i + 1)}</b><i></i>${pad2(P.length)} &nbsp;// SEZ.B/${pad2(i + 1)}</p></div>
   <div class="pp"><p class="badge">${p.badge}</p></div>
   <h3 class="chrome" id="h-${p.id}">${p.name}</h3>
-  <div class="pp glass"><p class="desc">${p.desc}</p><ul class="feats">${p.f.map(x => `<li>${x}</li>`).join('')}</ul></div>
+  <div class="pp"><p class="desc">${p.desc}</p><ul class="feats">${p.f.map(x => `<li>${x}</li>`).join('')}</ul></div>
   ${p.id === 'bd' ? '<div class="pp"><p class="save" id="save"></p></div>' : ''}
   <div class="pp"><div class="mode" role="group" aria-label="Come paghi"><button type="button" data-mode="t" aria-pressed="${mode === 't'}"><i></i>Rintracciabili</button><button type="button" data-mode="n" aria-pressed="${mode === 'n'}"><i></i>Non rintracciabili</button></div></div>
   <div class="pp"><div class="buy">
@@ -469,7 +469,7 @@ function setSection(code, tag) {
 const pre = { p: 0, target: 0 };
 async function loadScene() {
   try {
-    const mod = await import('./scene.js?v=20261214o');
+    const mod = await import('./scene.js?v=20261214p');
     Object.assign(mod.S, { mode: S.mode, assemble: ANIM ? 0 : 1, q: S.q });
     S = mod.S;
     scene = await mod.initScene($('#gl'), { reduced: RM, onProgress: f => { pre.target = f; } });
@@ -615,13 +615,10 @@ function splitChrome(el) {
 let shopST = null, titleChars = [];
 function setupMotion() {
   $$('.mag').forEach(magnetic);
-  const tele = $('#tele');
-  const tx = G.quickTo(tele, 'x', { duration: 1.4, ease: 'power3' }), ty = G.quickTo(tele, 'y', { duration: 1.4, ease: 'power3' });
   addEventListener('pointermove', e => {
     if (e.pointerType === 'touch') return;
     const mx = e.clientX / innerWidth * 2 - 1, my = e.clientY / innerHeight * 2 - 1;
     G.to(S, { mx, my, duration: 1.2, ease: 'power2.out', overwrite: 'auto' });
-    tx(mx * -14); ty(my * -10);          // la scheda telemetria fluttua in controfase
   });
 
   /* velocità dello scroll -> scie, contagiri */
@@ -656,9 +653,10 @@ function setupMotion() {
   // quattro schede affiancate: scorrono in orizzontale insieme ai modelli 3D (la posizione e' S.q, niente scambi a scatto)
   G.timeline({ scrollTrigger: { trigger: '#shopZone', start: 'top 85%', end: 'top 30%', scrub: .5 } })
     .from('.shop-head > *', { y: 30, opacity: 0, stagger: .1, duration: .4 }, 0)
-    .from('#tele, #pnav', { opacity: 0, y: 30, duration: .4 }, .45);
+    .from('#pnav', { opacity: 0, y: 30, duration: .4 }, .45);
   // i prodotti scorrono in verticale insieme ai loro modelli 3D: il successivo sale dal basso
-  const turboTip = $('#turboTip');
+  const turboTip = $('#turboTip'), teleEl = $('#tele');
+  let teleX = -1, teleY = -1;
   // fra un prodotto e l'altro: separatore con il numero del prodotto in arrivo, linea a tacche e scansione
   const seps = P.slice(1).map((p, k) => {
     const el = document.createElement('div');
@@ -704,6 +702,18 @@ function setupMotion() {
   G.ticker.add(() => {
     S.q = -1 + qIn.progress + (n - 1) * shopST.progress + qOut.progress;
     placeCards(Math.max(0, Math.min(n - 1, S.q)));
+    // telemetria olografica: ferma in alto a destra del prodotto (posizione a riposo del modello), visibile solo nel negozio
+    {
+      const vis = Math.max(0, Math.min(1, (S.q + .35) / .3, (3.35 - S.q) / .3)) * (document.body.classList.contains('cfg-on') ? 0 : 1);
+      teleEl.style.opacity = vis.toFixed(3);
+      teleEl.style.visibility = vis > .01 ? 'visible' : 'hidden';
+      const a = scene && scene.productAnchor ? scene.productAnchor() : null;
+      if (a) {
+        const w = teleEl.offsetWidth, h = teleEl.offsetHeight;
+        const x = Math.min(innerWidth - w - 18, Math.max(18, a.x)), y = Math.min(innerHeight - h - 18, Math.max(76, a.y - h));
+        if (Math.abs(x - teleX) > .5 || Math.abs(y - teleY) > .5) { teleX = x; teleY = y; teleEl.style.left = x + 'px'; teleEl.style.top = y + 'px'; }
+      }
+    }
     // scritta sotto al turbo dell'Antilag
     const tip = scene && scene.turboTip && Math.abs(S.q - 1) < .4 && !document.body.classList.contains('cfg-on') ? scene.turboTip() : null;
     if (tip) {

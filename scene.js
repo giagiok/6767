@@ -16,7 +16,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { makeCar } from './car.js?v=20261214o';
+import { makeCar } from './car.js?v=20261214p';
 
 /* stato condiviso: app.js lo anima con GSAP */
 export const S = {
@@ -807,6 +807,12 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     carBurst() { car.burst(); },
     purge() { purges = 10; },
     glitch() { glitch = 1; },
+    // punto sullo schermo in alto a destra del prodotto a riposo (per la telemetria, ferma)
+    productAnchor() {
+      const an = anchors();
+      tipV.set(an.sx + 2.0 * an.f, an.sy + 1.75 * an.f, 0).project(camera);
+      return { x: (tipV.x * .5 + .5) * innerWidth, y: (-tipV.y * .5 + .5) * innerHeight };
+    },
     // punto sullo schermo appena sotto al turbo, per la scritta "Clicca per smontare"
     turboTip() {
       const c = cur.turbo;

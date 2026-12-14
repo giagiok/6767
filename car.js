@@ -431,11 +431,11 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
     Glass: { color: '#0d1630', emissive: '#2a4fb8', emissiveIntensity: .22, roughness: .08, metalness: .5 },
     Frame: { color: '#1a1d24', roughness: .5, metalness: .6 },
     Door: { color: '#262b36', roughness: .6, metalness: .4 },
-    Neon: { color: '#ffffff', emissive: '#4a8cff', emissiveIntensity: 2.4, toneMapped: false },
+    Neon: { color: '#ffffff', emissive: '#4a8cff', emissiveIntensity: 1.7, toneMapped: false },
     Fixture: { color: '#141822', roughness: .5, metalness: .6 },
     Beam: { color: '#10141c', roughness: .55, metalness: .6 },
-    TubeBlue: { color: '#ffffff', emissive: '#7ab4ff', emissiveIntensity: 3, toneMapped: false },
-    TubePurple: { color: '#ffffff', emissive: '#c46bff', emissiveIntensity: 3, toneMapped: false },
+    TubeBlue: { color: '#ffffff', emissive: '#7ab4ff', emissiveIntensity: 2.2, toneMapped: false },
+    TubePurple: { color: '#ffffff', emissive: '#c46bff', emissiveIntensity: 2.2, toneMapped: false },
     LiftBlue: { color: '#1d4fc4', roughness: .38, metalness: .45 },
     DrawerBlue: { color: '#2a62e0', roughness: .32, metalness: .5 },
     Steel: { color: '#c9cdd6', roughness: .22, metalness: 1 },
@@ -484,7 +484,7 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
     Rubber: ['rubber', .35, .8], Engine: ['grime', .6, 1], Cardboard: ['cardboard', .5, .8], Cloth: ['cloth', 1.6, .9],
   };
   let shopTex = null;
-  const loadPark = () => loader.loadAsync('models/workshop.glb?v=20261214o').then(g => {
+  const loadPark = () => loader.loadAsync('models/workshop.glb?v=20261214p').then(g => {
     park = g.scene;
     const made = {};
     const meshes = [];
@@ -529,7 +529,7 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
     {
       const lt = new THREE.TextureLoader().load('agenzia-nobg.png');
       lt.colorSpace = THREE.SRGBColorSpace; lt.anisotropy = 8;
-      const lm = new THREE.MeshBasicMaterial({ map: lt, transparent: true, depthWrite: false, toneMapped: false, color: new THREE.Color(1.05, 1.08, 1.2) });
+      const lm = new THREE.MeshBasicMaterial({ map: lt, transparent: true, depthWrite: false, toneMapped: false, color: new THREE.Color(.9, .93, 1.05) });
       parkify(lm, false);
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 4.6), lm);
       sign.position.set(-14 + .09, 3.95, 9.3); sign.rotation.y = Math.PI / 2; sign.renderOrder = 3;
@@ -548,7 +548,7 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
   const loader = sharedLoader || new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/libs/draco/gltf/'));
   let loading = false, shadowM = null;
   let parkP = null;
-  const startLoad = () => { if (loading) return; loading = true; parkP = loadPark(); loader.loadAsync('models/skyline.glb?v=20261214o').then(g => {
+  const startLoad = () => { if (loading) return; loading = true; parkP = loadPark(); loader.loadAsync('models/skyline.glb?v=20261214p').then(g => {
     const car = g.scene;
     holder.add(car);
     car.add(makePlate());
@@ -718,8 +718,8 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
       parkU.uHoloR.value = R * ease(clamp01((a - .08) / .6));
       parkU.uRad.value = R * ease(clamp01((a - .36) / .64));
       const lit = clamp01((a - .6) / .4);
-      parkLights.forEach(l => { l.intensity = 34 * l.userData.k * lit * sc * sc / 6.25; });
-      if (garageAmb) garageAmb.intensity = 1.9 * lit;
+      parkLights.forEach(l => { l.intensity = 25 * l.userData.k * lit * sc * sc / 6.25; });
+      if (garageAmb) garageAmb.intensity = 1.35 * lit;
       // nel garage la nebbia si allontana: si vedono le file di pilastri e luci in profondita'
       if (scene.fog) { const g = clamp01((a - .3) / .7); scene.fog.near = 26 + 20 * g; scene.fog.far = 120 + 60 * g; }
     }

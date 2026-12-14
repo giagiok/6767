@@ -605,3 +605,41 @@ html.turbo-hover, html.turbo-hover * { cursor: pointer; }
 #cfg .sw button[aria-checked="true"] { transform: scale(1.12); box-shadow: 0 0 0 2px #070a12, 0 0 0 4px #fff, 0 0 18px 2px rgba(255, 255, 255, .35); }
 /* piede */
 #cfg .cfg-f { background: #05080f; }
+
+/* ===== prodotti: tutta la scheda in vetro "liquid glass" (come il bottone di riferimento) ===== */
+@property --gl-a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+.panel { position: relative; padding: 2rem 2.2rem 2.1rem; max-width: min(660px, 44vw); border-radius: 30px; isolation: isolate;
+  background: linear-gradient(-75deg, rgba(255, 255, 255, .05), rgba(255, 255, 255, .17), rgba(255, 255, 255, .05));
+  -webkit-backdrop-filter: blur(18px) saturate(170%); backdrop-filter: blur(18px) saturate(170%);
+  box-shadow: inset 0 .125em .125em rgba(0, 0, 0, .05), inset 0 -.125em .125em rgba(255, 255, 255, .45),
+    inset 0 1px 0 rgba(255, 255, 255, .35), 0 .25em .125em -.125em rgba(0, 0, 0, .2), 0 0 .1em .25em inset rgba(255, 255, 255, .12); }
+/* bordo a gradiente che ruota lentamente (riflesso del vetro) */
+.panel::before { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1.5px; pointer-events: none; z-index: 1;
+  background: conic-gradient(from var(--gl-a), rgba(255, 255, 255, .5), rgba(255, 255, 255, .05) 22%, rgba(140, 180, 255, .1) 45%, rgba(255, 255, 255, .45) 52%, rgba(255, 255, 255, .05) 75%, rgba(255, 255, 255, .5));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+  animation: glSpin 9s linear infinite; }
+@keyframes glSpin { to { --gl-a: 360deg; } }
+/* ombra morbida staccata sotto il vetro (come "button-shadow") */
+.panel::after { content: ''; position: absolute; left: 6%; right: 6%; bottom: -22px; height: 40px; z-index: -1; border-radius: 50%;
+  background: rgba(0, 0, 0, .55); filter: blur(18px); pointer-events: none; }
+.panel > * { position: relative; z-index: 2; }
+@media (max-aspect-ratio: 21/20) { .panel { padding: 1.3rem 1.3rem 1.4rem; max-width: 560px; border-radius: 24px; } }
+
+/* ===== telemetria olografica, ferma in alto a destra del prodotto ===== */
+.tele { position: fixed; left: auto; right: 4vw; top: 12vh; z-index: 2; width: 250px; padding: 1rem 1.15rem 1.1rem; clip-path: none; border-radius: 4px;
+  color: #9fc3ff; background: linear-gradient(180deg, color-mix(in srgb, var(--acc) 16%, transparent), color-mix(in srgb, var(--acc) 6%, transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc2) 55%, transparent), inset 0 0 24px color-mix(in srgb, var(--acc) 22%, transparent), 0 0 30px -6px var(--acc);
+  transform: perspective(700px) rotateY(-16deg) rotateX(4deg); transform-origin: 0 100%; pointer-events: none;
+  text-shadow: 0 0 8px color-mix(in srgb, var(--acc2) 70%, transparent); animation: holoFlick 4.2s steps(1) infinite; transition: opacity .35s; }
+.tele::before { top: -1px; left: -1px; width: 40px; height: 3px; background: var(--acc2); box-shadow: 0 0 12px var(--acc2); }
+/* linee di scansione che scorrono */
+.tele::after { content: ''; position: absolute; inset: 0; width: auto; height: auto; opacity: 1; pointer-events: none; border-radius: inherit;
+  background: repeating-linear-gradient(180deg, color-mix(in srgb, var(--acc2) 12%, transparent) 0 1px, transparent 1px 4px);
+  animation: holoScan 6s linear infinite; mix-blend-mode: screen; }
+@keyframes holoScan { to { background-position: 0 120px; } }
+@keyframes holoFlick { 0%, 100% { opacity: inherit; } 37% { filter: brightness(1.25); } 38% { filter: none; } 71% { filter: brightness(.8) hue-rotate(-8deg); } 72% { filter: none; } }
+.tele-h { color: #d6e6ff; border-bottom-color: color-mix(in srgb, var(--acc2) 35%, transparent); }
+.tele-row > span { color: color-mix(in srgb, #9fc3ff 80%, transparent); }
+.tele-row b { color: #e8f1ff; }
+.tele-row b small { color: #9fc3ff; }
+.tele-row s::before { background: color-mix(in srgb, var(--acc2) 18%, transparent); }
