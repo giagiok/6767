@@ -16,7 +16,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { makeCar } from './car.js?v=20261214l';
+import { makeCar } from './car.js?v=20261214m';
 
 /* stato condiviso: app.js lo anima con GSAP */
 export const S = {
@@ -334,6 +334,47 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     if (m.name === 'AlluminioLucido') { m.roughness = .18; m.envMapIntensity = 1.0; }
     if (m.name === 'VernicePerlata') { m.metalness = .6; m.roughness = .24; m.clearcoatRoughness = .12; }
   });
+  // prodotti: lontano dal centro dello schermo diventano ologramma (dissolvenza a grana + copia olografica blu)
+  const prodU = { uMid: { value: 0 }, uBand: { value: 2 }, uSoft: { value: 2 }, uTime: { value: 0 }, uCol: { value: new THREE.Color('#3d86ff') } };
+  const DZ_FN = 'float dzH(vec3 p) { return fract(sin(dot(floor(p * 14.), vec3(12.9898, 78.233, 37.719))) * 43758.5453); }\n';
+  const prodHoloMat = new THREE.ShaderMaterial({
+    uniforms: prodU, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false,
+    vertexShader: `varying vec3 vPW; varying vec3 vN; varying vec3 vV;
+      void main() { vec4 wp = modelMatrix * vec4(position, 1.); vPW = wp.xyz; vN = normalize(mat3(modelMatrix) * normal);
+        vV = normalize(cameraPosition - wp.xyz); gl_Position = projectionMatrix * viewMatrix * wp; }`,
+    fragmentShader: `uniform float uMid; uniform float uBand; uniform float uSoft; uniform float uTime; uniform vec3 uCol;
+      varying vec3 vPW; varying vec3 vN; varying vec3 vV;
+      ${DZ_FN}
+      void main() {
+        float hd = smoothstep(uBand, uBand + uSoft, abs(vPW.y - uMid));
+        if (hd < .01) discard;
+        float nz = dzH(vPW), edge = smoothstep(.1, 0., abs(nz - hd));
+        float fr = pow(1. - abs(dot(normalize(vN), normalize(vV))), 2.);
+        float scan = .55 + .45 * step(.5, fract(vPW.y * 5. - uTime * 1.5));
+        float fade = 1. - smoothstep(.8, 1., hd);
+        gl_FragColor = vec4(uCol * ((.1 + fr * 1.4) * scan * hd + edge * 1.8) * fade, 1.);
+      }`,
+  });
+  const dissolve = m => {
+    if (!m || m.userData.dz) return;
+    m.userData.dz = 1;
+    m.onBeforeCompile = sh => {
+      sh.uniforms.uMid = prodU.uMid; sh.uniforms.uBand = prodU.uBand; sh.uniforms.uSoft = prodU.uSoft;
+      sh.vertexShader = 'varying vec3 vPW;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vPW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = 'uniform float uMid; uniform float uBand; uniform float uSoft; varying vec3 vPW;\n' + DZ_FN +
+        sh.fragmentShader.replace('void main() {', 'void main() {\n  if (dzH(vPW) < smoothstep(uBand, uBand + uSoft, abs(vPW.y - uMid))) discard;');
+    };
+    m.customProgramCacheKey = () => 'dz';
+  };
+  const prodHolo = root => {
+    const ms = [];
+    root.traverse(o => { if (o.isMesh) ms.push(o); });
+    for (const o of ms) {
+      (Array.isArray(o.material) ? o.material : [o.material]).forEach(dissolve);
+      const h = new THREE.Mesh(o.geometry, prodHoloMat);
+      h.renderOrder = 8; h.frustumCulled = false; o.add(h);
+    }
+  };
   // contenitore: centra il modello e lo porta a una misura comune
   function holder(g, size, rotX = 0) {
     const h = new THREE.Group(), inner = new THREE.Group();
@@ -344,7 +385,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     g.scene.position.sub(c);
     h.userData.unit = size / Math.max(sz.x, sz.y, sz.z);
     h.position.set(0, 0, -30); h.scale.setScalar(.001);
-    prep(g.scene); scene.add(h);
+    prep(g.scene); prodHolo(g.scene); scene.add(h);
     return h;
   }
   const bottle = holder(gN, 3.75);
@@ -602,7 +643,8 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     {
       const qp = Math.min(4, Math.max(-1.2, S.q)), f = an.f, wd = an.wide;
       const vhW = an.vw / camera.aspect;
-      const slot = (i, dx, dy, dz, s, ry, rx) => ({ x: an.sx + dx, y: an.sy + dy - (i - qp) * vhW, z: dz, s, ry, rx });
+      const slot = (i, dx, dy, dz, s, ry, rx) => ({ x: an.sx + dx, y: an.sy + dy - (i - qp) * vhW * 1.35, z: dz, s, ry, rx });
+      prodU.uMid.value = an.sy; prodU.uBand.value = 2.3 * f; prodU.uSoft.value = 2.4 * f; prodU.uTime.value = time;
       const T = {
         bottle: slot(0, 0, -.05, 0, .98 * f, 0, 0),
         turbo: slot(1, 0, 0, 0, .98 * f, -.6, -.14),
@@ -615,7 +657,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
         Object.assign(c, t);
         o.position.set(t.x, t.y, t.z);
         o.scale.setScalar(Math.max(.001, t.s * o.userData.unit * hideK));
-        o.visible = Math.abs(t.y) < vhW * 1.1 && hideK > .02;
+        o.visible = Math.abs(t.y - an.sy) < vhW * 1.2 && hideK > .02;
       }
       const bi = (reduced ? 0 : Math.sin(time * .5) * .12) * .8;
       bundleT.rotation.set(T.bundleT.rx - S.my * .2, T.bundleT.ry + S.mx * .35 + bi, 0);
@@ -754,7 +796,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   // la Skyline si carica a intro finita, quando il browser e' libero (l'intro non deve rallentare)
   setTimeout(() => (window.requestIdleCallback || (f => setTimeout(f, 1)))(() => car.load(), { timeout: 3000 }), 4200);
 
-  const pickRay = new THREE.Raycaster(), pickV = new THREE.Vector2();
+  const pickRay = new THREE.Raycaster(), pickV = new THREE.Vector2(), tipV = new THREE.Vector3();
   return {
     S,
     pop() { pops = 4; },
@@ -763,6 +805,13 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     carBurst() { car.burst(); },
     purge() { purges = 10; },
     glitch() { glitch = 1; },
+    // punto sullo schermo appena sotto al turbo, per la scritta "Clicca per smontare"
+    turboTip() {
+      const c = cur.turbo;
+      if (!turbo.visible) return null;
+      tipV.set(turbo.position.x, turbo.position.y - 1.8 * c.s, turbo.position.z).project(camera);
+      return { x: (tipV.x * .5 + .5) * innerWidth, y: (-tipV.y * .5 + .5) * innerHeight };
+    },
     // il puntatore e' sopra il turbo dell'Antilag? (per smontarlo/rimontarlo con un clic)
     pickTurbo(x, y) {
       if (!turbo.visible || car.mix > .05 || Math.abs(S.q - 1) > .45) return false;

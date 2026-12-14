@@ -470,7 +470,7 @@ function setSection(code, tag) {
 const pre = { p: 0, target: 0 };
 async function loadScene() {
   try {
-    const mod = await import('./scene.js?v=20261214l');
+    const mod = await import('./scene.js?v=20261214m');
     Object.assign(mod.S, { mode: S.mode, assemble: ANIM ? 0 : 1, q: S.q });
     S = mod.S;
     scene = await mod.initScene($('#gl'), { reduced: RM, onProgress: f => { pre.target = f; } });
@@ -578,6 +578,9 @@ function setupStatic() {
 function setupLenis() {
   if (!window.Lenis) return;
   lenis = new Lenis({ lerp: .075, wheelMultiplier: .9, touchMultiplier: 1.4 });
+  // si riparte sempre dalla home (niente posizione ricordata da browser o ScrollTrigger)
+  if (ScrollTrigger.clearScrollMemory) ScrollTrigger.clearScrollMemory('manual');
+  scrollTo(0, 0); lenis.scrollTo(0, { immediate: true, force: true });
   lenis.on('scroll', ScrollTrigger.update);
   G.ticker.add(t => lenis.raf(t * 1000));
   G.ticker.lagSmoothing(0);
@@ -656,10 +659,11 @@ function setupMotion() {
     .from('.shop-head > *', { y: 30, opacity: 0, stagger: .1, duration: .4 }, 0)
     .from('#tele, #pnav', { opacity: 0, y: 30, duration: .4 }, .45);
   // i prodotti scorrono in verticale insieme ai loro modelli 3D: il successivo sale dal basso
+  const turboTip = $('#turboTip');
   const placeCards = q => {
     panels.forEach((p, i) => {
       const dd = i - q;
-      p.style.transform = `translate3d(0,${(dd * 100).toFixed(3)}vh,0)`;
+      p.style.transform = `translate3d(0,${(dd * 135).toFixed(3)}vh,0)`;
       p.style.opacity = (1 - Math.min(1, Math.abs(dd) * 1.7)).toFixed(3);
     });
   };
@@ -673,7 +677,7 @@ function setupMotion() {
     if (scene) i === 0 ? scene.purge() : i !== 2 && scene.pop();
   };
   shopST = ScrollTrigger.create({
-    trigger: '#acquisti', start: 'top top', end: () => '+=' + innerHeight * (n - 1) * 1.15, pin: true,
+    trigger: '#acquisti', start: 'top top', end: () => '+=' + innerHeight * (n - 1) * 1.4, pin: true,
     onUpdate: self => showProduct(Math.min(n - 1, Math.round(self.progress * (n - 1)))),
   });
   const prodY = i => shopST.start + (shopST.end - shopST.start) * i / (n - 1) + (i ? 0 : 1);
@@ -688,6 +692,14 @@ function setupMotion() {
   G.ticker.add(() => {
     S.q = -1 + qIn.progress + (n - 1) * shopST.progress + qOut.progress;
     placeCards(Math.max(-1.2, Math.min(n - .8, S.q)));
+    // scritta sotto al turbo dell'Antilag
+    const tip = scene && scene.turboTip && Math.abs(S.q - 1) < .4 && !document.body.classList.contains('cfg-on') ? scene.turboTip() : null;
+    if (tip) {
+      turboTip.style.transform = `translate3d(${tip.x.toFixed(1)}px,${tip.y.toFixed(1)}px,0) translateX(-50%)`;
+      turboTip.style.opacity = Math.max(0, 1 - Math.abs(S.q - 1) * 3).toFixed(3);
+      const t = S.turboOpen ? 'Clicca per rimontare' : 'Clicca per smontare';
+      if (turboTip.dataset.t !== t) { turboTip.dataset.t = t; turboTip.lastElementChild.textContent = t; }
+    } else turboTip.style.opacity = 0;
     if (Math.abs(S.q - 1) > .55 && S.turboOpen) S.turboOpen = 0;     // lasciando l'Antilag il turbo si rimonta
     S.page = Math.min(1, Math.max(0, scrollY / Math.max(1, ScrollTrigger.maxScroll(window))));   // l'officina scorre con la pagina
     if (S.q < -.5) setSection('SEZ.A/00', 'Performance division');

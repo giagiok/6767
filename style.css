@@ -514,3 +514,8 @@ body.cfg-on #acquisti { opacity: 0; visibility: hidden; }
 /* ---------- prodotti: scorrono in verticale (testi e layout invariati) ---------- */
 .panel { will-change: transform, opacity; }
 html.turbo-hover, html.turbo-hover * { cursor: pointer; }
+
+/* scritta sotto al turbo dell'Antilag (segue il modello 3D) */
+.turbo-tip { position: fixed; left: 0; top: 0; z-index: 3; margin: 0; display: flex; align-items: center; gap: .55rem; pointer-events: none; opacity: 0;
+  font-size: .7rem; letter-spacing: .18em; color: var(--acc2); white-space: nowrap; text-shadow: 0 0 12px color-mix(in srgb, var(--acc) 60%, transparent); }
+.turbo-tip i { width: 7px; height: 7px; border-radius: 50%; background: var(--acc2); box-shadow: 0 0 10px var(--acc2); animation: blink 1.4s steps(2) infinite; }
