@@ -202,6 +202,130 @@ function flameColors(hex) {
   };
 }
 
+/* ---------- texture dell'officina, generate al caricamento (colore + ruvidita' + rilievo, tutte ripetibili) ---------- */
+function shopTextures() {
+  const hash = (i, j, sd) => {
+    let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(sd + 1, 1442695041);
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  };
+  // rumore a valori, periodico (Px, Py) cosi' la texture si ripete senza giunture
+  const vn = (x, y, Px, Py, sd) => {
+    const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+    const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+    const wx = a => ((a % Px) + Px) % Px, wy = a => ((a % Py) + Py) % Py;
+    const a = hash(wx(xi), wy(yi), sd), b = hash(wx(xi + 1), wy(yi), sd), c = hash(wx(xi), wy(yi + 1), sd), d = hash(wx(xi + 1), wy(yi + 1), sd);
+    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+  };
+  const fbm = (x, y, P, oct, sd, Py = P) => {
+    let t = 0, amp = .5, n = 0;
+    for (let o = 0; o < oct; o++) { const k = 1 << o; t += amp * vn(x * P * k, y * Py * k, P * k, Py * k, sd + o * 7); n += amp; amp *= .5; }
+    return t / n;
+  };
+  const build = (N, fn, nStr) => {
+    const col = new Uint8ClampedArray(N * N * 4), rou = new Uint8ClampedArray(N * N * 4), H = new Float32Array(N * N);
+    const o = { c: [1, 1, 1], r: .5, h: .5 };
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      fn(x / N, y / N, o);
+      const i = y * N + x;
+      col[i * 4] = o.c[0] * 255; col[i * 4 + 1] = o.c[1] * 255; col[i * 4 + 2] = o.c[2] * 255; col[i * 4 + 3] = 255;
+      rou[i * 4] = rou[i * 4 + 1] = rou[i * 4 + 2] = o.r * 255; rou[i * 4 + 3] = 255;
+      H[i] = o.h;
+    }
+    const nor = new Uint8ClampedArray(N * N * 4);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const i = y * N + x;
+      const dx = (H[y * N + (x + 1) % N] - H[y * N + (x - 1 + N) % N]) * nStr, dy = (H[((y + 1) % N) * N + x] - H[((y - 1 + N) % N) * N + x]) * nStr;
+      const l = Math.hypot(dx, dy, 1);
+      nor[i * 4] = (-dx / l * .5 + .5) * 255; nor[i * 4 + 1] = (dy / l * .5 + .5) * 255; nor[i * 4 + 2] = (1 / l * .5 + .5) * 255; nor[i * 4 + 3] = 255;
+    }
+    const tex = (data, srgb) => {
+      const c = document.createElement('canvas'); c.width = c.height = N;
+      c.getContext('2d').putImageData(new ImageData(data, N, N), 0, 0);
+      const t = new THREE.CanvasTexture(c);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+      t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+      return t;
+    };
+    return { map: tex(col, true), roughnessMap: tex(rou, false), normalMap: tex(nor, false) };
+  };
+  const g = (o, v) => { o.c[0] = o.c[1] = o.c[2] = Math.min(1, Math.max(0, v)); };
+  return {
+    // cemento: grana, chiazze, piccoli pori
+    concrete: build(256, (u, v, o) => {
+      const n = fbm(u, v, 4, 5, 1), pit = hash(Math.floor(u * 180), Math.floor(v * 180), 3) > .965 ? 1 : 0, st = fbm(u, v, 2, 3, 9);
+      g(o, .72 + n * .32 - pit * .18 - st * .08); o.r = .82 + n * .14; o.h = n * .7 - pit * .3;
+    }, 3),
+    // blocchi di cemento verniciati (pareti): fughe in rilievo, vernice un po' irregolare
+    blocks: build(256, (u, v, o) => {
+      let bx = u * 5, by = v * 10;
+      if (Math.floor(by) % 2) bx += .5;
+      const fx = bx - Math.floor(bx), fy = by - Math.floor(by);
+      const e = Math.min(Math.min(fx, 1 - fx) * 5 / 1, Math.min(fy, 1 - fy) * 10 / 2);   // distanza dalla fuga
+      const groove = 1 - Math.min(1, e / .045);
+      const n = fbm(u, v, 6, 4, 11), dirt = fbm(u, v, 2, 3, 13);
+      g(o, .86 + n * .16 - groove * .35 - dirt * .1); o.r = .7 + n * .15 + groove * .15; o.h = .7 - groove * .6 + n * .15;
+    }, 4),
+    // resina del pavimento: lucida, scaglie colorate, graffi e segni di gomme
+    epoxy: build(512, (u, v, o) => {
+      const n = fbm(u, v, 3, 4, 21), cell = hash(Math.floor(u * 260), Math.floor(v * 260), 22);
+      const flake = cell > .955 ? (hash(Math.floor(u * 260), Math.floor(v * 260), 23) > .5 ? .22 : -.18) : 0;
+      const scr = Math.max(0, vn(u * 5 + v * 2, v * 150, 5, 150, 24) - .94) * 6;          // pochi graffi leggeri
+      const tyre = Math.max(0, fbm(u, v, 2, 3, 26) - .62) * 1.6;
+      g(o, .9 + n * .12 + flake - scr * .05 - tyre * .25);
+      o.r = .16 + n * .12 + scr * .2 + tyre * .3; o.h = .5 + flake * .3 - scr * .15;
+    }, 1.5),
+    // vernice su metallo: graffi, scheggiature, leggera buccia d'arancia
+    paint: build(256, (u, v, o) => {
+      const n = fbm(u, v, 8, 4, 31), chip = Math.max(0, fbm(u, v, 6, 4, 32) - .66) * 5;
+      const scr = Math.max(0, vn(u * 4, v * 200, 4, 200, 33) - .9) * 8;
+      g(o, .86 + n * .1 + Math.min(1, chip) * .5 + scr * .3);
+      o.r = .32 + n * .14 - Math.min(1, chip) * .1 + scr * .2; o.h = .6 + n * .08 - Math.min(1, chip) * .4 - scr * .3;
+    }, 2),
+    // acciaio spazzolato
+    steel: build(256, (u, v, o) => {
+      const s = vn(u * 4, v * 256, 4, 256, 41) * .6 + vn(u * 8, v * 128, 8, 128, 42) * .4;
+      g(o, .78 + s * .26); o.r = .16 + s * .16; o.h = .5 + s * .2;
+    }, 1),
+    // gomma: grana fine, opaca
+    rubber: build(128, (u, v, o) => {
+      const n = fbm(u, v, 16, 3, 51);
+      g(o, .85 + n * .25); o.r = .78 + n * .18; o.h = n;
+    }, 1.5),
+    // cartone: fibre, ondulazione, nastro adesivo
+    cardboard: build(256, (u, v, o) => {
+      const fib = vn(u * 8, v * 96, 8, 96, 61), n = fbm(u, v, 4, 4, 62);
+      const tape = v > .44 && v < .56 ? 1 : 0;
+      o.c[0] = .9 + fib * .14 + n * .1 + tape * .12; o.c[1] = .86 + fib * .12 + n * .08 + tape * .14; o.c[2] = .8 + fib * .1 + n * .05 + tape * .16;
+      o.r = tape ? .35 : .9 - fib * .1; o.h = .5 + Math.sin(u * Math.PI * 2 * 40) * .1 * (1 - tape) + fib * .1;
+    }, 2),
+    // metallo unto (motore): sporco, macchie d'olio
+    grime: build(256, (u, v, o) => {
+      const n = fbm(u, v, 4, 5, 71), oil = Math.max(0, fbm(u, v, 2, 3, 72) - .55) * 2.5;
+      g(o, .55 + n * .55 - oil * .35); o.r = .55 + n * .3 - oil * .4; o.h = n;
+    }, 3),
+    // tessuto del telo: trama e pieghe
+    cloth: build(256, (u, v, o) => {
+      const w = (Math.sin(u * Math.PI * 2 * 96) * Math.sin(v * Math.PI * 2 * 96)) * .5 + .5, fold = fbm(u, v, 2, 4, 81);
+      g(o, .7 + fold * .45 + w * .06); o.r = .92; o.h = fold * .8 + w * .1;
+    }, 3),
+  };
+}
+
+// coordinate di texture "a scatola" (dalla posizione e dalla normale): servono ai pezzi costruiti in Blender senza UV
+function boxUV(geo, tile) {
+  const p = geo.attributes.position, n = geo.attributes.normal;
+  if (!n) return;
+  const uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) {
+    const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i));
+    let a, b;
+    if (ax >= ay && ax >= az) { a = p.getZ(i); b = p.getY(i); } else if (ay >= az) { a = p.getX(i); b = p.getZ(i); } else { a = p.getX(i); b = p.getY(i); }
+    uv[i * 2] = a / tile; uv[i * 2 + 1] = b / tile;
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+}
+
 /* targa posteriore: sfondo nero, cornice cromata sottile e logo dell'Agenzia */
 function makePlate() {
   const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
@@ -296,7 +420,7 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
     return t;
   })();
   const PLOOK = {
-    Floor: { color: '#262c3c', roughness: .32, metalness: .2, map: asphaltTex, transparent: true, depthWrite: false },   // resina lucida
+    Floor: { color: '#2b3245', metalness: .2, transparent: true, depthWrite: false },   // resina lucida
     Ceiling: { color: '#0b0e16', roughness: .95 },
     Wall: { color: '#1a2140', roughness: .85 },
     WallLow: { color: '#3a4462', roughness: .7 },
@@ -349,17 +473,34 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
     };
     m.customProgramCacheKey = () => 'park' + (ground ? 'g' : 'o');
   };
-  const loadPark = () => loader.loadAsync('models/workshop.glb?v=20261214k').then(g => {
+  // quale texture e con che scala (metri per ripetizione) usa ogni materiale dell'officina
+  const TEXOF = {
+    Floor: ['epoxy', 3.2, .5], Wall: ['blocks', 2.2, .8], WallLow: ['concrete', 2.2, .8], Ceiling: ['concrete', 3, .6], Trim: ['paint', 1, .5],
+    Frame: ['paint', 1.2, .5], Door: ['paint', 1.4, .6], Fixture: ['paint', 1, .4], Beam: ['paint', 1.4, .5], Shelf: ['paint', 1, .6],
+    LiftBlue: ['paint', .9, .8], DrawerBlue: ['paint', .7, .7], Steel: ['steel', .5, .4], Rim: ['steel', .4, .5], Trophy: ['steel', .3, .3],
+    Rubber: ['rubber', .35, .8], Engine: ['grime', .6, 1], Cardboard: ['cardboard', .5, .8], Cloth: ['cloth', 1.6, .9],
+  };
+  let shopTex = null;
+  const loadPark = () => loader.loadAsync('models/workshop.glb?v=20261214l').then(g => {
     park = g.scene;
     const made = {};
     const meshes = [];
     park.traverse(o => { if (o.isMesh) meshes.push(o); });
+    shopTex = shopTex || shopTextures();
     for (const o of meshes) {
-      const n = o.material.name, L = PLOOK[n];
+      const n = o.material.name, L = PLOOK[n], T = TEXOF[n];
+      if (T) boxUV(o.geometry, T[1]);
       if (L) {
         if (!made[n]) {
           const mm = new THREE.MeshStandardMaterial({ name: n });
           for (const [k, v] of Object.entries(L)) { if (k === 'color' || k === 'emissive') mm[k].set(v); else mm[k] = v; }
+          if (T) {
+            const t = shopTex[T[0]];
+            Object.assign(mm, { map: t.map, roughnessMap: t.roughnessMap, normalMap: t.normalMap });
+            mm.normalScale.set(T[2], T[2]);
+            mm.roughness = 1;                       // la ruvidita' la decide la texture
+            if (mm.metalness > .5) mm.roughness = .9;
+          }
           parkify(mm, n === 'Floor');
           made[n] = mm;
         }
@@ -394,7 +535,7 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
   const loader = sharedLoader || new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/libs/draco/gltf/'));
   let loading = false, shadowM = null;
   let parkP = null;
-  const startLoad = () => { if (loading) return; loading = true; parkP = loadPark(); loader.loadAsync('models/skyline.glb?v=20261214k').then(g => {
+  const startLoad = () => { if (loading) return; loading = true; parkP = loadPark(); loader.loadAsync('models/skyline.glb?v=20261214l').then(g => {
     const car = g.scene;
     holder.add(car);
     car.add(makePlate());

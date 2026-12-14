@@ -80,7 +80,6 @@ $('#stage').innerHTML = P.map((p, i) => `
   <div class="pp"><p class="desc">${p.desc}</p></div>
   <div class="pp"><ul class="feats">${p.f.map(x => `<li>${x}</li>`).join('')}</ul></div>
   ${p.id === 'bd' ? '<div class="pp"><p class="save" id="save"></p></div>' : ''}
-  ${p.id === 'al' ? '<div class="pp"><p class="hint mono"><i></i>Clicca il turbo per smontarlo</p></div>' : ''}
   <div class="pp"><div class="mode" role="group" aria-label="Come paghi"><button type="button" data-mode="t" aria-pressed="${mode === 't'}"><i></i>Rintracciabili</button><button type="button" data-mode="n" aria-pressed="${mode === 'n'}"><i></i>Non rintracciabili</button></div></div>
   <div class="pp"><div class="buy">
     <p class="price"><b class="pv" data-p="${p.id}">${fmt(p.t)}</b><small class="pm">Soldi rintracciabili</small></p>
@@ -471,7 +470,7 @@ function setSection(code, tag) {
 const pre = { p: 0, target: 0 };
 async function loadScene() {
   try {
-    const mod = await import('./scene.js?v=20261214k');
+    const mod = await import('./scene.js?v=20261214l');
     Object.assign(mod.S, { mode: S.mode, assemble: ANIM ? 0 : 1, q: S.q });
     S = mod.S;
     scene = await mod.initScene($('#gl'), { reduced: RM, onProgress: f => { pre.target = f; } });
@@ -656,15 +655,12 @@ function setupMotion() {
   G.timeline({ scrollTrigger: { trigger: '#shopZone', start: 'top 85%', end: 'top 30%', scrub: .5 } })
     .from('.shop-head > *', { y: 30, opacity: 0, stagger: .1, duration: .4 }, 0)
     .from('#tele, #pnav', { opacity: 0, y: 30, duration: .4 }, .45);
-  const cardParts = panels.map(p => ({ p, h: p.querySelector('h3'), items: [...p.querySelectorAll('.pp')] }));
+  // i prodotti scorrono in verticale insieme ai loro modelli 3D: il successivo sale dal basso
   const placeCards = q => {
-    cardParts.forEach(({ p, h, items }, i) => {
-      const dd = i - q, ad = Math.min(1.2, Math.abs(dd));
-      p.style.transform = `translate3d(${(dd * 100).toFixed(3)}vw,0,0)`;
-      p.style.opacity = (1 - Math.min(1, ad) * .55).toFixed(3);
-      // profondita': titolo e voci scorrono un po' piu' lenti della scheda (parallasse)
-      h.style.transform = `translate3d(${(-dd * 9).toFixed(3)}vw,0,0)`;
-      items.forEach((it, j) => { it.style.transform = `translate3d(${(-dd * (3 + j * 1.6)).toFixed(3)}vw,0,0)`; });
+    panels.forEach((p, i) => {
+      const dd = i - q;
+      p.style.transform = `translate3d(0,${(dd * 100).toFixed(3)}vh,0)`;
+      p.style.opacity = (1 - Math.min(1, Math.abs(dd) * 1.7)).toFixed(3);
     });
   };
   let prod = 0;

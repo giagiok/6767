@@ -16,7 +16,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { makeCar } from './car.js?v=20261214k';
+import { makeCar } from './car.js?v=20261214l';
 
 /* stato condiviso: app.js lo anima con GSAP */
 export const S = {
@@ -601,7 +601,8 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     // prodotti: ognuno sta nella sua scheda e scorre con lei (posizione = S.q, gia' fluida grazie a Lenis)
     {
       const qp = Math.min(4, Math.max(-1.2, S.q)), f = an.f, wd = an.wide;
-      const slot = (i, dx, dy, dz, s, ry, rx) => ({ x: an.sx + dx + (i - qp) * an.vw, y: an.sy + dy, z: dz, s, ry, rx });
+      const vhW = an.vw / camera.aspect;
+      const slot = (i, dx, dy, dz, s, ry, rx) => ({ x: an.sx + dx, y: an.sy + dy - (i - qp) * vhW, z: dz, s, ry, rx });
       const T = {
         bottle: slot(0, 0, -.05, 0, .98 * f, 0, 0),
         turbo: slot(1, 0, 0, 0, .98 * f, -.6, -.14),
@@ -614,7 +615,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
         Object.assign(c, t);
         o.position.set(t.x, t.y, t.z);
         o.scale.setScalar(Math.max(.001, t.s * o.userData.unit * hideK));
-        o.visible = Math.abs(t.x) < an.vw * 1.05 && hideK > .02;
+        o.visible = Math.abs(t.y) < vhW * 1.1 && hideK > .02;
       }
       const bi = (reduced ? 0 : Math.sin(time * .5) * .12) * .8;
       bundleT.rotation.set(T.bundleT.rx - S.my * .2, T.bundleT.ry + S.mx * .35 + bi, 0);
