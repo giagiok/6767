@@ -484,7 +484,7 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
     Rubber: ['rubber', .35, .8], Engine: ['grime', .6, 1], Cardboard: ['cardboard', .5, .8], Cloth: ['cloth', 1.6, .9],
   };
   let shopTex = null;
-  const loadPark = () => loader.loadAsync('models/workshop.glb?v=20261214n').then(g => {
+  const loadPark = () => loader.loadAsync('models/workshop.glb?v=20261214o').then(g => {
     park = g.scene;
     const made = {};
     const meshes = [];
@@ -525,6 +525,16 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
       pl.userData.k = purple ? 1.1 : 1;
       park.add(pl); parkLights.push(pl);
     });
+    // logo dell'Agenzia sulla parete di fondo, luminoso come un'insegna (Blender X0+0.08, Y -9.3, Z 3.95 -> glTF)
+    {
+      const lt = new THREE.TextureLoader().load('agenzia-nobg.png');
+      lt.colorSpace = THREE.SRGBColorSpace; lt.anisotropy = 8;
+      const lm = new THREE.MeshBasicMaterial({ map: lt, transparent: true, depthWrite: false, toneMapped: false, color: new THREE.Color(1.05, 1.08, 1.2) });
+      parkify(lm, false);
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 4.6), lm);
+      sign.position.set(-14 + .09, 3.95, 9.3); sign.rotation.y = Math.PI / 2; sign.renderOrder = 3;
+      park.add(sign);
+    }
     const b = new THREE.Box3().setFromObject(park);
     parkMax = Math.max(b.max.x, -b.min.x, b.max.z, -b.min.z) * 1.15;
     holder.add(park);
@@ -538,7 +548,7 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
   const loader = sharedLoader || new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/libs/draco/gltf/'));
   let loading = false, shadowM = null;
   let parkP = null;
-  const startLoad = () => { if (loading) return; loading = true; parkP = loadPark(); loader.loadAsync('models/skyline.glb?v=20261214n').then(g => {
+  const startLoad = () => { if (loading) return; loading = true; parkP = loadPark(); loader.loadAsync('models/skyline.glb?v=20261214o').then(g => {
     const car = g.scene;
     holder.add(car);
     car.add(makePlate());

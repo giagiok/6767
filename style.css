@@ -538,3 +538,70 @@ html.turbo-hover, html.turbo-hover * { cursor: pointer; }
   animation: sepScan 2.6s cubic-bezier(.6, 0, .4, 1) infinite; }
 @keyframes sepScan { from { left: 0; } to { left: 60%; } }
 @media (max-aspect-ratio: 21/20) { .sep { margin-left: 0; } }
+
+/* ===== descrizioni dei prodotti: vetro "liquid glass" ===== */
+.glass { position: relative; margin: 0 0 1.5rem; padding: 1.15rem 1.35rem 1.2rem; max-width: 46ch; border-radius: 24px; isolation: isolate;
+  background: linear-gradient(135deg, rgba(255, 255, 255, .11), rgba(255, 255, 255, .025) 42%, rgba(140, 175, 255, .07));
+  -webkit-backdrop-filter: blur(16px) saturate(170%) brightness(1.08); backdrop-filter: blur(16px) saturate(170%) brightness(1.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .38), inset 0 -1px 0 rgba(255, 255, 255, .07), inset 0 0 24px rgba(140, 180, 255, .08),
+    0 24px 50px -24px rgba(0, 0, 0, .75); }
+/* bordo che rifrange (piu' luminoso in alto a sinistra) */
+.glass::before { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: linear-gradient(140deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, .08) 35%, rgba(150, 185, 255, .05) 65%, rgba(255, 255, 255, .3));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+/* riflesso speculare morbido */
+.glass::after { content: ''; position: absolute; left: 6%; top: 3px; width: 55%; height: 42%; border-radius: 22px 22px 60% 60%; pointer-events: none; z-index: -1;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .13), transparent); filter: blur(2px); }
+.glass .desc { margin: 0 0 .9rem; color: var(--ink); }
+.glass .feats { margin: 0; color: color-mix(in srgb, var(--ink) 78%, transparent); }
+
+/* ===== telemetria: pannello tecnico in linea con il resto ===== */
+.tele { width: 252px; padding: 1rem 1.15rem 1.15rem; border: 0;
+  background: linear-gradient(160deg, rgba(16, 21, 36, .92), rgba(6, 8, 14, .9));
+  clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 18px 100%, 0 calc(100% - 18px));
+  box-shadow: inset 0 0 0 1px rgba(127, 178, 255, .16), inset 0 1px 0 rgba(255, 255, 255, .06); }
+.tele::before { top: 0; left: 0; width: 46px; height: 3px; clip-path: none; box-shadow: 0 0 12px var(--acc); }
+.tele::after { content: ''; position: absolute; right: 0; top: 0; width: 18px; height: 18px; background: linear-gradient(225deg, var(--acc) 0 1.5px, transparent 1.5px); opacity: .8; }
+.tele-h { margin: 0 0 .95rem; padding-bottom: .7rem; border-bottom: 1px dashed rgba(127, 178, 255, .18); font-size: .64rem; letter-spacing: .16em; }
+.tele-h i { box-shadow: 0 0 8px var(--ok), 0 0 0 3px color-mix(in srgb, var(--ok) 20%, transparent); }
+.tele-rows { gap: .8rem; }
+.tele-row > span { font-size: .6rem; letter-spacing: .14em; color: var(--mute); align-self: end; }
+.tele-row b { font-size: 1.15rem; }
+.tele-row s { height: 7px; margin-top: .15rem; background: none; overflow: visible; transform: skewX(-24deg); }
+.tele-row s::before, .tele-row s::after { content: ''; position: absolute; inset: 0;
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 calc(5% - 2px), transparent calc(5% - 2px) 5%); mask: repeating-linear-gradient(90deg, #000 0 calc(5% - 2px), transparent calc(5% - 2px) 5%); }
+.tele-row s::before { background: rgba(127, 178, 255, .12); }
+.tele-row s::after { width: var(--v, 50%); background: linear-gradient(90deg, color-mix(in srgb, var(--acc) 60%, #000), var(--acc) 70%, var(--acc2)); filter: drop-shadow(0 0 4px var(--acc)); }
+
+/* ===== menu Antilag: restyle (stesse funzioni) ===== */
+#cfg .cfg-in { box-shadow: 0 30px 90px rgba(0, 0, 0, .85), 0 0 0 1px rgba(127, 178, 255, .16), 0 0 70px -30px var(--acc); }
+#cfg .cfg-in::after { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; z-index: 2; pointer-events: none;
+  background: linear-gradient(180deg, var(--acc), color-mix(in srgb, var(--acc) 30%, transparent) 40%, transparent 70%, var(--acc2)); box-shadow: 0 0 14px var(--acc); }
+#cfg .cfg-h { border-bottom: 1px solid rgba(127, 178, 255, .1); background: linear-gradient(180deg, color-mix(in srgb, var(--acc) 10%, transparent), transparent); }
+#cfg .cfg-b { gap: .8rem; padding-top: 1rem; }
+/* ogni sezione in un riquadro smussato con accento laterale che si accende */
+#cfg .cfg-b > fieldset, #cfg .cfg-b > .rng { position: relative; padding: .95rem 1rem 1rem 1.15rem; background: #0b101c;
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);
+  box-shadow: inset 0 0 0 1px rgba(127, 178, 255, .09); transition: box-shadow .3s, background .3s; }
+#cfg .cfg-b > fieldset::before, #cfg .cfg-b > .rng::before { content: ''; position: absolute; left: 0; top: 12px; bottom: 12px; width: 2px;
+  background: color-mix(in srgb, var(--acc) 45%, transparent); transition: background .3s, box-shadow .3s; }
+#cfg .cfg-b > fieldset:hover, #cfg .cfg-b > .rng:hover, #cfg .cfg-b > fieldset:focus-within, #cfg .cfg-b > .rng:focus-within { background: #0d1322; box-shadow: inset 0 0 0 1px rgba(127, 178, 255, .2); }
+#cfg .cfg-b > fieldset:hover::before, #cfg .cfg-b > .rng:hover::before, #cfg .cfg-b > fieldset:focus-within::before, #cfg .cfg-b > .rng:focus-within::before { background: var(--acc); box-shadow: 0 0 10px var(--acc); }
+#cfg .sec b { min-width: 2.4rem; background: transparent; color: var(--acc2); box-shadow: inset 0 0 0 1px var(--acc); clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%); }
+#cfg .sec-v { padding: .2rem .6rem; border-radius: 999px; background: color-mix(in srgb, var(--acc) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc) 45%, transparent); color: #fff; }
+/* schede suono con icona play */
+#cfg .snd button { background: #080c16; }
+#cfg .snd button::after { content: ''; position: absolute; top: .95rem; right: 1rem; width: 0; height: 0; border-left: 8px solid currentColor; border-top: 5px solid transparent; border-bottom: 5px solid transparent; opacity: .55; transition: opacity .25s; }
+#cfg .snd button:hover::after, #cfg .snd button[aria-checked="true"]::after { opacity: 1; }
+#cfg .snd .playing::after { border: 0; width: 9px; height: 10px; background: linear-gradient(90deg, currentColor 0 3px, transparent 3px 6px, currentColor 6px); }
+/* intensita': segmenti inclinati */
+#cfg .ints { gap: .4rem; border: 0; background: none; }
+#cfg .ints button { background: #080c16; box-shadow: inset 0 0 0 1px rgba(127, 178, 255, .14); clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); }
+#cfg .ints button + button { border-left: 0; }
+#cfg .ints button[aria-checked="true"] { background: linear-gradient(110deg, color-mix(in srgb, var(--acc) 80%, #000), var(--acc) 55%, color-mix(in srgb, var(--acc) 70%, #fff)); box-shadow: none; }
+/* colori fiamma: tondi, si illuminano del proprio colore */
+#cfg .sw { gap: .55rem; }
+#cfg .sw button { border-radius: 50%; clip-path: none; box-shadow: inset 0 0 0 2px rgba(0, 0, 0, .35), inset 0 2px 4px rgba(255, 255, 255, .35); }
+#cfg .sw button[aria-checked="true"] { transform: scale(1.12); box-shadow: 0 0 0 2px #070a12, 0 0 0 4px #fff, 0 0 18px 2px rgba(255, 255, 255, .35); }
+/* piede */
+#cfg .cfg-f { background: #05080f; }

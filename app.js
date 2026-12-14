@@ -77,8 +77,7 @@ $('#stage').innerHTML = P.map((p, i) => `
   <div class="pp"><p class="p-idx mono"><b>${pad2(i + 1)}</b><i></i>${pad2(P.length)} &nbsp;// SEZ.B/${pad2(i + 1)}</p></div>
   <div class="pp"><p class="badge">${p.badge}</p></div>
   <h3 class="chrome" id="h-${p.id}">${p.name}</h3>
-  <div class="pp"><p class="desc">${p.desc}</p></div>
-  <div class="pp"><ul class="feats">${p.f.map(x => `<li>${x}</li>`).join('')}</ul></div>
+  <div class="pp glass"><p class="desc">${p.desc}</p><ul class="feats">${p.f.map(x => `<li>${x}</li>`).join('')}</ul></div>
   ${p.id === 'bd' ? '<div class="pp"><p class="save" id="save"></p></div>' : ''}
   <div class="pp"><div class="mode" role="group" aria-label="Come paghi"><button type="button" data-mode="t" aria-pressed="${mode === 't'}"><i></i>Rintracciabili</button><button type="button" data-mode="n" aria-pressed="${mode === 'n'}"><i></i>Non rintracciabili</button></div></div>
   <div class="pp"><div class="buy">
@@ -470,7 +469,7 @@ function setSection(code, tag) {
 const pre = { p: 0, target: 0 };
 async function loadScene() {
   try {
-    const mod = await import('./scene.js?v=20261214n');
+    const mod = await import('./scene.js?v=20261214o');
     Object.assign(mod.S, { mode: S.mode, assemble: ANIM ? 0 : 1, q: S.q });
     S = mod.S;
     scene = await mod.initScene($('#gl'), { reduced: RM, onProgress: f => { pre.target = f; } });
@@ -629,16 +628,16 @@ function setupMotion() {
   let vT = 0;
   if (lenis) lenis.on('scroll', e => { vT = Math.min(1, Math.abs(e.velocity) / 55); });
   else ScrollTrigger.create({ onUpdate: s => { vT = Math.min(1, Math.abs(s.getVelocity()) / 3500); } });
-  const rpm = $('#rpm');
+  const rpm = $('#rpm');     // (contagiri in basso a destra rimosso: resta solo la velocita' per gli effetti)
   let lastR = -1;
   G.ticker.add(() => {
     vT *= .93;
     S.warp += (vT - S.warp) * .12;
     const r = Math.round((850 + Math.max(S.warp, S.boost) * 7650) / 10) * 10;
-    if (r !== lastR) { lastR = r; rpm.textContent = r.toLocaleString('it-IT'); }
+    if (rpm && r !== lastR) { lastR = r; rpm.textContent = r.toLocaleString('it-IT'); }
   });
   /* barra di avanzamento della pagina */
-  G.to('#hProg', { scaleX: 1, ease: 'none', scrollTrigger: { trigger: document.body, start: 'top top', end: 'bottom bottom', scrub: .4 } });
+  if ($('#hProg')) G.to('#hProg', { scaleX: 1, ease: 'none', scrollTrigger: { trigger: document.body, start: 'top top', end: 'bottom bottom', scrub: .4 } });
 
   /* ---------- HERO: il turbo si smonta in vista esplosa mentre scorri ---------- */
   G.to(S, { explode: 1, ease: 'power1.inOut', scrollTrigger: { trigger: '#heroZone', start: 'top top', end: 'bottom bottom', scrub: 1 } });
@@ -704,7 +703,7 @@ function setupMotion() {
   const qOut = ScrollTrigger.create({ trigger: '#crewZone', start: 'top bottom', end: 'top 25%' });
   G.ticker.add(() => {
     S.q = -1 + qIn.progress + (n - 1) * shopST.progress + qOut.progress;
-    placeCards(Math.max(-1.2, Math.min(n - .8, S.q)));
+    placeCards(Math.max(0, Math.min(n - 1, S.q)));
     // scritta sotto al turbo dell'Antilag
     const tip = scene && scene.turboTip && Math.abs(S.q - 1) < .4 && !document.body.classList.contains('cfg-on') ? scene.turboTip() : null;
     if (tip) {

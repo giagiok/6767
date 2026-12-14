@@ -16,7 +16,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { makeCar } from './car.js?v=20261214n';
+import { makeCar } from './car.js?v=20261214o';
 
 /* stato condiviso: app.js lo anima con GSAP */
 export const S = {
@@ -643,7 +643,9 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     {
       const qp = Math.min(4, Math.max(-1.2, S.q)), f = an.f, wd = an.wide;
       const vhW = an.vw / camera.aspect;
-      const slot = (i, dx, dy, dz, s, ry, rx) => ({ x: an.sx + dx, y: an.sy + dy - (i - qp) * vhW * 1.35, z: dz, s, ry, rx });
+      // dentro il negozio i prodotti scorrono fra loro; prima e dopo seguono la pagina (che scorre di 1 e 0,75 schermi)
+      const qc = Math.min(3, Math.max(0, qp)), pageOff = qp < 0 ? qp : qp > 3 ? (qp - 3) * .75 : 0;
+      const slot = (i, dx, dy, dz, s, ry, rx) => ({ x: an.sx + dx, y: an.sy + dy - (i - qc) * vhW * 1.35 + pageOff * vhW, z: dz, s, ry, rx });
       prodU.uMid.value = an.sy; prodU.uBand.value = 2.3 * f; prodU.uSoft.value = 2.4 * f; prodU.uTime.value = time;
       const T = {
         bottle: slot(0, 0, -.05, 0, .98 * f, 0, 0),

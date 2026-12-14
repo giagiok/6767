@@ -125,9 +125,9 @@ for (cx, cy, sx, sy) in ((1.0, Y0 + .04, 1.1, .06), (X0 + .04, 8.5, .06, 1.1)):
     box('Door', (cx, cy, 1.1), (sx, sy, 2.2))
     box('Frame', (cx, cy, 2.26), (sx + .16 if sx > .5 else .08, sy + .16 if sy > .5 else .08, .1))
 # insegna al neon dell'Agenzia sulla parete di fondo
-text('Neon', "L'AGENZIA", (X0 + .07, -9.3, 4.0), .8, rz=math.pi / 2)         # dietro l'auto, sopra il tetto
-box('Fixture', (X0 + .04, -9.3, 3.95), (.04, 5.4, 1.2))
-text('Neon', 'PERFORMANCE DIVISION', (X0 + .07, -9.3, 3.47), .22, rz=math.pi / 2)
+# targa per il logo dell'Agenzia (il logo luminoso lo applica il sito, dal PNG ufficiale)
+box('Fixture', (X0 + .04, -9.3, 3.95), (.04, 4.6, 1.8))
+box('Neon', (X0 + .065, -9.3, 3.05), (.012, 4.4, .025))            # filo luminoso sotto la targa
 
 # ---------------------------------------------------------------- soffitto: travi, condotte, plafoniere a tubo
 for y in (-8.0, -2.0, 4.0, 10.0):
