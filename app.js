@@ -36,7 +36,12 @@ const fmt = n => '$' + Math.round(n).toLocaleString('it-IT');
 const pad2 = n => String(n).padStart(2, '0');
 
 let scene = null;                           // API della scena 3D (se WebGL va)
-let S = { q: -1, warp: 0, boost: 0, mode: 0, assemble: 0, explode: 0, mx: 0, my: 0 };
+// ogni visita riparte da zero: pagina in cima (home dopo l'avvio) e carrello vuoto
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+scrollTo(0, 0);
+addEventListener('pageshow', e => { if (e.persisted) location.reload(); });   // tornando indietro dalla cache del browser
+let S = { q: -1, warp: 0, boost: 0, mode: 0, assemble: 0, explode: 0, mx: 0, my: 0, turboOpen: 0 };
 let lenis = null;
 
 /* ---------- testo che si "decodifica" (stile terminale) ---------- */
@@ -75,6 +80,7 @@ $('#stage').innerHTML = P.map((p, i) => `
   <div class="pp"><p class="desc">${p.desc}</p></div>
   <div class="pp"><ul class="feats">${p.f.map(x => `<li>${x}</li>`).join('')}</ul></div>
   ${p.id === 'bd' ? '<div class="pp"><p class="save" id="save"></p></div>' : ''}
+  ${p.id === 'al' ? '<div class="pp"><p class="hint mono"><i></i>Clicca il turbo per smontarlo</p></div>' : ''}
   <div class="pp"><div class="mode" role="group" aria-label="Come paghi"><button type="button" data-mode="t" aria-pressed="${mode === 't'}"><i></i>Rintracciabili</button><button type="button" data-mode="n" aria-pressed="${mode === 'n'}"><i></i>Non rintracciabili</button></div></div>
   <div class="pp"><div class="buy">
     <p class="price"><b class="pv" data-p="${p.id}">${fmt(p.t)}</b><small class="pm">Soldi rintracciabili</small></p>
@@ -385,6 +391,17 @@ $('#cfgOk').onclick = () => {
   });
 };
 
+/* ---------- turbo dell'Antilag: clic = smonta / rimonta ---------- */
+document.addEventListener('click', e => {
+  if (!scene || !scene.pickTurbo || e.target.closest('a, button, input, label, select, textarea, dialog, .cart')) return;
+  if (scene.pickTurbo(e.clientX, e.clientY)) S.turboOpen = S.turboOpen ? 0 : 1;
+});
+let hoverT = 0;
+document.addEventListener('pointermove', e => {
+  const now = performance.now(); if (now - hoverT < 90 || !scene || !scene.pickTurbo) return; hoverT = now;
+  document.documentElement.classList.toggle('turbo-hover', !!scene.pickTurbo(e.clientX, e.clientY));
+}, { passive: true });
+
 /* ---------- termini di servizio / privacy ---------- */
 const legal = $('#legal');
 document.addEventListener('click', e => {
@@ -454,7 +471,7 @@ function setSection(code, tag) {
 const pre = { p: 0, target: 0 };
 async function loadScene() {
   try {
-    const mod = await import('./scene.js?v=20261214i');
+    const mod = await import('./scene.js?v=20261214k');
     Object.assign(mod.S, { mode: S.mode, assemble: ANIM ? 0 : 1, q: S.q });
     S = mod.S;
     scene = await mod.initScene($('#gl'), { reduced: RM, onProgress: f => { pre.target = f; } });
@@ -635,35 +652,21 @@ function setupMotion() {
   /* ---------- NEGOZIO: palco fisso, i 4 prodotti scorrono col dito/rotellina ---------- */
   const panels = $$('.panel'), n = panels.length;
   panels.forEach(p => { p._chars = splitChrome(p.querySelector('h3')); p._items = p.querySelectorAll('.pp'); p._words = p.querySelectorAll('h3 .word'); p._out = p.querySelectorAll('.pp > *'); });
-  // entrata = lettere + contenitori .pp; uscita = parole + contenuto interno: elementi distinti, cosi' le due
-  // timeline (arrivo al negozio / cambio prodotto) non si contendono le stesse proprieta' tornando indietro
-  // entrata del primo prodotto mentre arrivi al negozio
-  G.set(panels[0], { autoAlpha: 1 });
-  // il NOS compare PRIMA che il negozio si fermi (cosi' e' leggibile per tutta la sua "pausa", anche tornando indietro)
+  // quattro schede affiancate: scorrono in orizzontale insieme ai modelli 3D (la posizione e' S.q, niente scambi a scatto)
   G.timeline({ scrollTrigger: { trigger: '#shopZone', start: 'top 85%', end: 'top 30%', scrub: .5 } })
     .from('.shop-head > *', { y: 30, opacity: 0, stagger: .1, duration: .4 }, 0)
-    .fromTo(panels[0]._chars, { yPercent: 110, rotateX: -90, opacity: 0, filter: 'blur(8px)' }, { yPercent: 0, rotateX: 0, opacity: 1, filter: 'blur(0px)', stagger: .02, duration: .5, ease: 'power3.out' }, .15)
-    .fromTo(panels[0]._items, { y: 40, opacity: 0 }, { y: 0, opacity: 1, stagger: .05, duration: .4, ease: 'power3.out' }, .25)
     .from('#tele, #pnav', { opacity: 0, y: 30, duration: .4 }, .45);
-
-  // una timeline lunga esattamente n-1: la posizione dello scroll e' il prodotto.
-  // stesse finestre per tutti i prodotti: entra in [i-.42, i-.2], resta fino a i+.22, esce in [i+.22, i+.42].
-  // entrata e uscita hanno stati di partenza ESPLICITI: avanti e indietro danno sempre lo stesso risultato
-  const SHOWN = { yPercent: 0, rotateX: 0, opacity: 1, filter: 'blur(0px)' }, ITEM_SHOWN = { y: 0, opacity: 1 };
-  const tl = G.timeline({ defaults: { ease: 'power2.out' } });
-  panels.forEach((p, i) => {
-    if (i > 0) {
-      tl.set(p, { autoAlpha: 1 }, i - .42)
-        .fromTo(p._chars, { yPercent: 110, rotateX: -90, opacity: 0, filter: 'blur(8px)' }, { ...SHOWN, stagger: .012, duration: .2, immediateRender: false }, i - .42)
-        .fromTo(p._items, { y: 46, opacity: 0 }, { ...ITEM_SHOWN, stagger: .025, duration: .18, immediateRender: false }, i - .38);
-    }
-    if (i < n - 1) {
-      tl.fromTo(p._words, { ...SHOWN }, { yPercent: -110, rotateX: 90, opacity: 0, filter: 'blur(8px)', stagger: .03, duration: .16, ease: 'power2.in', immediateRender: false }, i + .22)
-        .fromTo(p._out, { ...ITEM_SHOWN }, { y: -46, opacity: 0, stagger: .015, duration: .14, ease: 'power2.in', immediateRender: false }, i + .22)
-        .set(p, { autoAlpha: 0 }, i + .44);
-    }
-  });
-  tl.set({}, {}, n - 1);
+  const cardParts = panels.map(p => ({ p, h: p.querySelector('h3'), items: [...p.querySelectorAll('.pp')] }));
+  const placeCards = q => {
+    cardParts.forEach(({ p, h, items }, i) => {
+      const dd = i - q, ad = Math.min(1.2, Math.abs(dd));
+      p.style.transform = `translate3d(${(dd * 100).toFixed(3)}vw,0,0)`;
+      p.style.opacity = (1 - Math.min(1, ad) * .55).toFixed(3);
+      // profondita': titolo e voci scorrono un po' piu' lenti della scheda (parallasse)
+      h.style.transform = `translate3d(${(-dd * 9).toFixed(3)}vw,0,0)`;
+      items.forEach((it, j) => { it.style.transform = `translate3d(${(-dd * (3 + j * 1.6)).toFixed(3)}vw,0,0)`; });
+    });
+  };
   let prod = 0;
   const showProduct = i => {
     if (i === prod) return;
@@ -675,7 +678,6 @@ function setupMotion() {
   };
   shopST = ScrollTrigger.create({
     trigger: '#acquisti', start: 'top top', end: () => '+=' + innerHeight * (n - 1) * 1.15, pin: true,
-    animation: tl, scrub: .9,
     onUpdate: self => showProduct(Math.min(n - 1, Math.round(self.progress * (n - 1)))),
   });
   const prodY = i => shopST.start + (shopST.end - shopST.start) * i / (n - 1) + (i ? 0 : 1);
@@ -689,6 +691,8 @@ function setupMotion() {
   const qOut = ScrollTrigger.create({ trigger: '#crewZone', start: 'top bottom', end: 'top 25%' });
   G.ticker.add(() => {
     S.q = -1 + qIn.progress + (n - 1) * shopST.progress + qOut.progress;
+    placeCards(Math.max(-1.2, Math.min(n - .8, S.q)));
+    if (Math.abs(S.q - 1) > .55 && S.turboOpen) S.turboOpen = 0;     // lasciando l'Antilag il turbo si rimonta
     S.page = Math.min(1, Math.max(0, scrollY / Math.max(1, ScrollTrigger.maxScroll(window))));   // l'officina scorre con la pagina
     if (S.q < -.5) setSection('SEZ.A/00', 'Performance division');
     else if (S.q < 3.5) { const i = Math.max(0, Math.min(3, Math.round(S.q))); setSection(`SEZ.B/${pad2(i + 1)}`, P[i].name); }

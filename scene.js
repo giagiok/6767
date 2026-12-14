@@ -16,11 +16,12 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { makeCar } from './car.js?v=20261214i';
+import { makeCar } from './car.js?v=20261214k';
 
 /* stato condiviso: app.js lo anima con GSAP */
 export const S = {
   q: -1,          // posizione nella "storia" (scroll)
+  turboOpen: 0,   // turbo dell'Antilag smontato (clic)
   explode: 0,     // vista esplosa del turbo nella hero (0..1)
   assemble: 0,    // 0 = turbo smontato, 1 = montato (intro)
   warp: 0,        // velocità dallo scroll (0..1)
@@ -310,10 +311,10 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   back.position.set(0, 2, -150); back.renderOrder = -11; scene.add(back);
   const smoke = [];
   for (const [z, y, w, h, scale, speed, op, low, lum, seed] of [
-    [-110, 6, 380, 210, 1.1, .5, .15, .2, 1.35, .1],    // fondale lontano (piu' chiaro: prospettiva aerea)
-    [-70, 2, 260, 150, 1.4, .8, .1, .45, 1.05, .43],    // strato medio
-    [-40, -3, 170, 90, 1.8, 1.1, .07, .8, .8, .77],      // fumo basso, verso il suolo
-    [-20, -5, 110, 50, 2.3, 1.5, .025, .9, .62, .19],    // veli in primo piano (piu' scuri)
+    [-110, 6, 380, 210, 1.1, .5, .06, .2, 1.35, .1],    // fondale lontano (piu' chiaro: prospettiva aerea)
+    [-70, 2, 260, 150, 1.4, .8, .04, .45, 1.05, .43],    // strato medio
+    [-40, -3, 170, 90, 1.8, 1.1, .028, .8, .8, .77],      // fumo basso, verso il suolo
+    [-20, -5, 110, 50, 2.3, 1.5, .01, .9, .62, .19],    // veli in primo piano (piu' scuri)
   ]) {
     const m = new THREE.ShaderMaterial({
       uniforms: { ...bgU, uSeed: { value: seed }, uSpeed: { value: speed }, uScale: { value: scale }, uOp: { value: op }, uLow: { value: low }, uLum: { value: lum } },
@@ -349,6 +350,9 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   const bottle = holder(gN, 3.75);
   const turbo = holder(gT, 4.3, Math.PI / 2);
   const wheel = holder(gC, 3.2);           // chip del Launch Control (nome "wheel" mantenuto per le posizioni)
+  // scheda Bundle: copie leggere (stesse geometrie e materiali) di turbo e chip, cosi' gli originali restano nelle loro schede
+  const bundleT = turbo.clone(true), bundleC = wheel.clone(true);
+  scene.add(bundleT, bundleC);
   // logo dell'Agenzia in 3D, solo olografico (come l'ologramma della Skyline)
   const logoU = { uTime: { value: 0 }, uTop: { value: -99 }, uCol: { value: new THREE.Color('#3d86ff') } };
   const holoMat = k => new THREE.ShaderMaterial({
@@ -538,12 +542,13 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
         '-1': H(1), 0: H(1), 1: H(1), 2: A(sx, sy, 0, f, -.45, .8),
         3: A(sx + (wide ? .8 : .6), sy - (wide ? .65 : .55), .3, .7 * f, -.5, .85), 4: H(1),
       },
-      sx, sy,
+      sx, sy, vw, f, wide,
     };
   }
-  const objs = { logo, turbo, bottle, wheel };
+  const objs = { logo };
+  const prods = { bottle, turbo, wheel, bundleT, bundleC };
   const cur = {};
-  for (const k in objs) cur[k] = { x: 0, y: 0, z: -30, s: .001, ry: 0, rx: 0 };
+  for (const k of ['logo', 'bottle', 'turbo', 'wheel', 'bundleT', 'bundleC']) cur[k] = { x: 0, y: 0, z: -30, s: .001, ry: 0, rx: 0 };
   const lerpA = (a, b, t) => {
     const r = {};
     for (const k of ['x', 'y', 'z', 's', 'ry', 'rx']) r[k] = a[k] + (b[k] - a[k]) * t;
@@ -593,6 +598,28 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
       o.scale.setScalar(Math.max(.001, c.s * o.userData.unit * hideK));
       o.visible = !(t.hid && c.s < .14) && hideK > .02;     // fuori scena sparisce prima di diventare una miniatura
     }
+    // prodotti: ognuno sta nella sua scheda e scorre con lei (posizione = S.q, gia' fluida grazie a Lenis)
+    {
+      const qp = Math.min(4, Math.max(-1.2, S.q)), f = an.f, wd = an.wide;
+      const slot = (i, dx, dy, dz, s, ry, rx) => ({ x: an.sx + dx + (i - qp) * an.vw, y: an.sy + dy, z: dz, s, ry, rx });
+      const T = {
+        bottle: slot(0, 0, -.05, 0, .98 * f, 0, 0),
+        turbo: slot(1, 0, 0, 0, .98 * f, -.6, -.14),
+        wheel: slot(2, 0, 0, 0, f, -.45, .8),
+        bundleT: slot(3, -(wd ? .55 : .55), wd ? .6 : .45, -.3, .64 * f, -.75, -.16),
+        bundleC: slot(3, wd ? 1.15 : .6, -(wd ? .65 : .55), .3, .7 * f, -.5, .85),
+      };
+      for (const [name, o] of Object.entries(prods)) {
+        const t = T[name], c = cur[name];
+        Object.assign(c, t);
+        o.position.set(t.x, t.y, t.z);
+        o.scale.setScalar(Math.max(.001, t.s * o.userData.unit * hideK));
+        o.visible = Math.abs(t.x) < an.vw * 1.05 && hideK > .02;
+      }
+      const bi = (reduced ? 0 : Math.sin(time * .5) * .12) * .8;
+      bundleT.rotation.set(T.bundleT.rx - S.my * .2, T.bundleT.ry + S.mx * .35 + bi, 0);
+      bundleC.rotation.set(T.bundleC.rx + S.my * .18, T.bundleC.ry + S.mx * .35 + bi * .6, Math.sin(time * .7) * .04);
+    }
     // officina: la camera la percorre man mano che si scorre la pagina; la luce segue il prodotto
     bgU.uTime.value = time; bgU.uScroll.value += ((S.page || 0) - bgU.uScroll.value) * (1 - Math.exp(-dt * 4));
     bgU.uMouse.value.set(S.mx, S.my);
@@ -617,8 +644,8 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
 
     // turbo dell'Antilag: si smonta scorrendo dentro la sezione Antilag e si rimonta uscendo
     // arriva montato (q = 1), si scompone continuando a scorrere, si rimonta uscendo dalla sezione
-    const exT = reduced ? 0 : smooth(clamp01((qs - .98) / .24)) * (1 - smooth(clamp01((qs - 1.34) / .2)));
-    exS += (exT - exS) * (1 - Math.exp(-dt * 6));
+    const exT = S.turboOpen ? 1 : 0;      // clic sul turbo: si smonta; secondo clic: si rimonta
+    exS += (exT - exS) * (1 - Math.exp(-dt * 3.2));
     const ex = exS, E = ex;
     const nP = tParts.length;
     for (const p of tParts) {
@@ -726,6 +753,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   // la Skyline si carica a intro finita, quando il browser e' libero (l'intro non deve rallentare)
   setTimeout(() => (window.requestIdleCallback || (f => setTimeout(f, 1)))(() => car.load(), { timeout: 3000 }), 4200);
 
+  const pickRay = new THREE.Raycaster(), pickV = new THREE.Vector2();
   return {
     S,
     pop() { pops = 4; },
@@ -734,6 +762,12 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     carBurst() { car.burst(); },
     purge() { purges = 10; },
     glitch() { glitch = 1; },
+    // il puntatore e' sopra il turbo dell'Antilag? (per smontarlo/rimontarlo con un clic)
+    pickTurbo(x, y) {
+      if (!turbo.visible || car.mix > .05 || Math.abs(S.q - 1) > .45) return false;
+      pickRay.setFromCamera(pickV.set(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1), camera);
+      return pickRay.intersectObject(turbo, true).length > 0;
+    },
     // posizione e misura del logo 3D sullo schermo (per il passaggio dall'intro alla pagina)
     logoRect() {
       const a = anchors().logo['-1'], c = cur.logo;

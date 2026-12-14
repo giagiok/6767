@@ -278,8 +278,8 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
     const c = document.createElement('canvas'); c.width = c.height = 512;
     const x = c.getContext('2d'), im = x.createImageData(512, 512);
     for (let i = 0; i < 512 * 512; i++) {
-      const n = Math.random(), st = Math.random() < .01 ? 25 + Math.random() * 25 : 0;
-      const v = 150 + n * 22 + st;
+      const n = Math.random(), st = Math.random() < .004 ? 30 : 0;
+      const v = 205 + n * 14 + st;
       im.data[i * 4] = v; im.data[i * 4 + 1] = v; im.data[i * 4 + 2] = v * 1.04; im.data[i * 4 + 3] = 255;
     }
     x.putImageData(im, 0, 0);
@@ -296,21 +296,33 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
     return t;
   })();
   const PLOOK = {
-    Floor: { color: '#8c909a', roughness: .42, metalness: .05, map: asphaltTex, transparent: true, depthWrite: false },
-    Ceiling: { color: '#8a8d95', roughness: .92 },
-    Wall: { color: '#c8c7d6', roughness: .85 },
-    WallBase: { color: '#24262b', roughness: .8 },
-    Paint: { color: '#d4d7dd', roughness: .6, emissive: '#ffffff', emissiveIntensity: .015 },
-    PaintBlue: { color: '#2449c4', roughness: .6, emissive: '#1d46d8', emissiveIntensity: .06 },
-    Column: { color: '#e4e4ea', roughness: .7 },
-    ColumnBase: { color: '#2c2e33', roughness: .75 },
-    Sign: { color: '#1f4fd8', roughness: .4, emissive: '#1f4fd8', emissiveIntensity: .25 },
-    Duct: { color: '#8d9096', roughness: .35, metalness: .75 },
-    Pipe: { color: '#54575d', roughness: .45, metalness: .6 },
-    Fixture: { color: '#b9bcc2', roughness: .5, metalness: .3 },
-    Tube: { color: '#ffffff', emissive: '#f2f6ff', emissiveIntensity: 2.6, toneMapped: false },
-    Exit: { color: '#0a7a2a', emissive: '#1dff6a', emissiveIntensity: 1.6, toneMapped: false },
+    Floor: { color: '#262c3c', roughness: .32, metalness: .2, map: asphaltTex, transparent: true, depthWrite: false },   // resina lucida
+    Ceiling: { color: '#0b0e16', roughness: .95 },
+    Wall: { color: '#1a2140', roughness: .85 },
+    WallLow: { color: '#3a4462', roughness: .7 },
+    Trim: { color: '#0d1018', roughness: .6 },
+    Glass: { color: '#1b2c5a', emissive: '#3c6dff', emissiveIntensity: .55, roughness: .1, metalness: .4 },
+    Frame: { color: '#1a1d24', roughness: .5, metalness: .6 },
+    Door: { color: '#262b36', roughness: .6, metalness: .4 },
+    Neon: { color: '#ffffff', emissive: '#4a8cff', emissiveIntensity: 2.4, toneMapped: false },
+    Fixture: { color: '#141822', roughness: .5, metalness: .6 },
+    Beam: { color: '#10141c', roughness: .55, metalness: .6 },
+    TubeBlue: { color: '#ffffff', emissive: '#7ab4ff', emissiveIntensity: 3, toneMapped: false },
+    TubePurple: { color: '#ffffff', emissive: '#c46bff', emissiveIntensity: 3, toneMapped: false },
+    LiftBlue: { color: '#1d4fc4', roughness: .38, metalness: .45 },
+    DrawerBlue: { color: '#2a62e0', roughness: .32, metalness: .5 },
+    Steel: { color: '#c9cdd6', roughness: .22, metalness: 1 },
+    Rubber: { color: '#0c0c0e', roughness: .82 },
+    Rim: { color: '#34373e', roughness: .3, metalness: .95 },
+    Sticker: { color: '#f2c21a', roughness: .5, emissive: '#f2c21a', emissiveIntensity: .12 },
+    Screen: { color: '#0a1a2a', emissive: '#38b6ff', emissiveIntensity: 1.4, toneMapped: false },
+    Engine: { color: '#2a2d33', roughness: .45, metalness: .75 },
+    Cardboard: { color: '#7d6140', roughness: .95 },
+    Shelf: { color: '#1a1e27', roughness: .45, metalness: .7 },
+    Trophy: { color: '#d8a840', roughness: .22, metalness: 1 },
+    Cloth: { color: '#3d4352', roughness: .95 },
   };
+
 
   // ogni materiale del parcheggio: dietro l'onda e' fisico (con un bordo luminoso), davanti non c'e';
   // l'asfalto davanti all'onda mostra una griglia olografica
@@ -337,7 +349,7 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
     };
     m.customProgramCacheKey = () => 'park' + (ground ? 'g' : 'o');
   };
-  const loadPark = () => loader.loadAsync('models/parking.glb?v=20261214i').then(g => {
+  const loadPark = () => loader.loadAsync('models/workshop.glb?v=20261214k').then(g => {
     park = g.scene;
     const made = {};
     const meshes = [];
@@ -358,19 +370,17 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
       const h = new THREE.Mesh(o.geometry, parkHolo);       // copia olografica
       h.renderOrder = 9; h.frustumCulled = false; o.add(h);
     }
-    // i tre lampioni piu' vicini all'auto accendono pozze di luce vere sull'asfalto
-    const lamps = [];
-    park.traverse(o => { if (o.name.startsWith('Lamp_')) lamps.push(o); });
-    lamps.sort((p, q) => p.position.lengthSq() - q.position.lengthSq());
-    garageAmb = new THREE.HemisphereLight(0xe4eaff, 0x3a3d46, 0);
+    // officina: sotto ogni plafoniera una luce vera del suo colore (blu o viola), piu' una luce ambiente fredda
+    garageAmb = new THREE.HemisphereLight(0x8fa6ff, 0x1a1530, 0);
     park.add(garageAmb);
-    for (const lp of lamps.slice(0, 6)) {
-      const sl = new THREE.SpotLight(0xeef3ff, 0, 70, 1.05, 1, 1.3);
-      sl.position.copy(lp.position);
-      sl.target.position.set(lp.position.x, 0, lp.position.z);
-      park.add(sl, sl.target);
-      parkLights.push(sl);
-    }
+    park.traverse(o => {
+      if (!o.name.startsWith('Lamp')) return;
+      const purple = o.name.includes('Purple');
+      const pl = new THREE.PointLight(purple ? 0xb15cff : 0x5c95ff, 0, 0, 1.7);
+      pl.position.copy(o.position);
+      pl.userData.k = purple ? 1.1 : 1;
+      park.add(pl); parkLights.push(pl);
+    });
     const b = new THREE.Box3().setFromObject(park);
     parkMax = Math.max(b.max.x, -b.min.x, b.max.z, -b.min.z) * 1.15;
     holder.add(park);
@@ -384,7 +394,7 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
   const loader = sharedLoader || new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/libs/draco/gltf/'));
   let loading = false, shadowM = null;
   let parkP = null;
-  const startLoad = () => { if (loading) return; loading = true; parkP = loadPark(); loader.loadAsync('models/skyline.glb?v=20261214i').then(g => {
+  const startLoad = () => { if (loading) return; loading = true; parkP = loadPark(); loader.loadAsync('models/skyline.glb?v=20261214k').then(g => {
     const car = g.scene;
     holder.add(car);
     car.add(makePlate());
@@ -554,10 +564,10 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
       parkU.uHoloR.value = R * ease(clamp01((a - .08) / .6));
       parkU.uRad.value = R * ease(clamp01((a - .36) / .64));
       const lit = clamp01((a - .6) / .4);
-      parkLights.forEach(l => { l.intensity = 210 * lit * sc * sc / 6.25; });
-      if (garageAmb) garageAmb.intensity = 2.3 * lit;
+      parkLights.forEach(l => { l.intensity = 75 * l.userData.k * lit * sc * sc / 6.25; });
+      if (garageAmb) garageAmb.intensity = 1.5 * lit;
       // nel garage la nebbia si allontana: si vedono le file di pilastri e luci in profondita'
-      if (scene.fog) { const g = clamp01((a - .3) / .7); scene.fog.near = 26 + 44 * g; scene.fog.far = 120 + 200 * g; }
+      if (scene.fog) { const g = clamp01((a - .3) / .7); scene.fog.near = 26 + 20 * g; scene.fog.far = 120 + 60 * g; }
     }
 
     // fiammate: solo quando l'auto è reale

@@ -223,7 +223,6 @@ html.anim #title { visibility: hidden; }
 @keyframes modeShine { from { background-position: 130% 0; } to { background-position: -130% 0; } }
 .stage { position: relative; display: grid; align-items: center; min-height: 0; }
 .panel { grid-area: 1 / 1; max-width: min(600px, 40vw); margin-left: clamp(0px, 6vw, 150px); }
-html.anim .panel:not(:first-child) { visibility: hidden; opacity: 0; }
 .p-idx { margin: 0 0 1rem; display: flex; align-items: center; gap: .8rem; font-size: .76rem; color: var(--mute); }
 .p-idx b { color: var(--ink); font-weight: 500; }
 .p-idx i { width: 40px; height: 1px; background: var(--acc); }
@@ -511,3 +510,16 @@ input, textarea, select, [contenteditable], .thx-in pre { -webkit-user-select: t
 /* configuratore aperto: dietro al menu solo l'auto e il parcheggio, niente testi del prodotto */
 #acquisti { transition: opacity .45s ease, visibility .45s; }
 body.cfg-on #acquisti { opacity: 0; visibility: hidden; }
+
+/* ---------- prodotti: quattro schede che scorrono in orizzontale ---------- */
+.panel { position: relative; padding: 2rem 2.2rem 2.1rem; will-change: transform, opacity;
+  background: linear-gradient(160deg, rgba(16, 20, 32, .82), rgba(7, 9, 15, .66)); border: 1px solid rgba(127, 178, 255, .16);
+  box-shadow: 0 30px 70px -30px rgba(0, 0, 0, .8), inset 0 1px 0 rgba(255, 255, 255, .05);
+  clip-path: polygon(0 0, calc(100% - 26px) 0, 100% 26px, 100% 100%, 26px 100%, 0 calc(100% - 26px)); }
+.panel::before { content: ''; position: absolute; top: 0; left: 0; width: 70px; height: 3px; background: var(--acc); box-shadow: 0 0 12px var(--acc); }
+.panel::after { content: ''; position: absolute; right: 0; top: 0; width: 26px; height: 26px; background: linear-gradient(225deg, var(--acc) 0 2px, transparent 2px); opacity: .7; }
+.panel h3, .panel .pp { will-change: transform; }
+.hint { display: flex; align-items: center; gap: .6rem; margin: -.4rem 0 1.1rem; font-size: .7rem; color: var(--acc2); letter-spacing: .14em; }
+.hint i { width: 8px; height: 8px; border-radius: 50%; background: var(--acc2); box-shadow: 0 0 10px var(--acc2); animation: blink 1.4s steps(2) infinite; }
+html.turbo-hover, html.turbo-hover * { cursor: pointer; }
+@media (max-aspect-ratio: 21/20) { .panel { padding: 1.2rem 1.2rem 1.3rem; } }
