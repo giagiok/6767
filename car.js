@@ -138,7 +138,8 @@ void main() {
   // nucleo vicino allo scarico (blu/viola per "Originale", colore pieno per gli altri)
   col = mix(col, uCore, smoothstep(.55, .9, heat) * (1. - smoothstep(.0, .32, x)));
   if (uOrig > .5) col = mix(col, vec3(1., .86, .55), smoothstep(.62, .95, heat) * smoothstep(.12, .35, x));
-  gl_FragColor = vec4(col * (1.1 + heat * 1.8), a * .95);
+  // luminosita' contenuta: niente effetto flash, il bloom resta solo sul nucleo
+  gl_FragColor = vec4(col * (.72 + heat * .8), a * .82);
 }`;
 
 const HOLO_VS = `
@@ -465,11 +466,11 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
       if (t < .14) { tmp.copy(cols.core); if (cols.orig) tmp.lerp(white, .35 * (1 - t / .14)); }
       else if (t < .45) tmp.copy(cols.core).lerp(cols.mid, (t - .14) / .31);
       else tmp.copy(cols.mid).lerp(cols.end, (t - .45) / .55);
-      const k = cols.orig ? 1.05 + (t < .14 ? .7 : 0) : 1.15 + (t < .14 ? .25 : 0);
+      const k = cols.orig ? .78 + (t < .14 ? .28 : 0) : .85 + (t < .14 ? .12 : 0);
       col[i * 3] = tmp.r * k; col[i * 3 + 1] = tmp.g * k; col[i * 3 + 2] = tmp.b * k;
       pos[i * 3] = p.x; pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = p.z;
       size[i] = p.s0 * (.4 + 2.2 * (1 - Math.pow(1 - t, 2.2)));
-      alpha[i] = Math.min(1, t * 14) * Math.pow(1 - t, 1.8) * .42;
+      alpha[i] = Math.min(1, t * 14) * Math.pow(1 - t, 1.8) * .3;
       rot[i] = p.rot;
       lit += alpha[i];
     });
@@ -491,7 +492,7 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
       p.vy -= dt * 6;
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
       tmp.copy(cols.orig ? white : cols.core).lerp(cols.mid, t);
-      col[i * 3] = tmp.r * 3; col[i * 3 + 1] = tmp.g * 3; col[i * 3 + 2] = tmp.b * 3;
+      col[i * 3] = tmp.r * 1.5; col[i * 3 + 1] = tmp.g * 1.5; col[i * 3 + 2] = tmp.b * 1.5;
       pos[i * 3] = p.x; pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = p.z;
       size[i] = p.s0; alpha[i] = 1 - t; rot[i] = 0;
     });
@@ -501,7 +502,7 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
     // la fiammata illumina paraurti e pavimento
     act += (Math.min(1, lit / 10 + jetAmt * .8) - act) * Math.min(1, dt * 14);
     glow.color.copy(cols.mid);
-    glow.intensity = act * 35;
+    glow.intensity = act * 15;
     return a;
   }
 
