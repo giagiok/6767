@@ -75,6 +75,7 @@ $('#stage').innerHTML = P.map((p, i) => `
   <div class="pp"><p class="desc">${p.desc}</p></div>
   <div class="pp"><ul class="feats">${p.f.map(x => `<li>${x}</li>`).join('')}</ul></div>
   ${p.id === 'bd' ? '<div class="pp"><p class="save" id="save"></p></div>' : ''}
+  <div class="pp"><div class="mode" role="group" aria-label="Come paghi"><span class="mode-l">Pagamento</span><button type="button" data-mode="t" aria-pressed="${mode === 't'}"><i></i>Rintracciabili</button><button type="button" data-mode="n" aria-pressed="${mode === 'n'}"><i></i>Non rintracciabili</button></div></div>
   <div class="pp"><div class="buy">
     <p class="price"><b class="pv" data-p="${p.id}">${fmt(p.t)}</b><small class="pm">Soldi rintracciabili</small></p>
     <button class="btn primary add mag" type="button" data-id="${p.id}">${CFG_IDS.includes(p.id) ? 'Configura e aggiungi' : 'Aggiungi al carrello'}</button>
@@ -109,9 +110,11 @@ function renderPrices() {
 }
 /* pillola che scorre sotto il bottone attivo */
 function placePill() {
-  const g = $('.mode'), b = $('[data-mode][aria-pressed="true"]', g);
-  g.style.setProperty('--x', (b.offsetLeft - 3) + 'px');
-  g.style.setProperty('--w', b.offsetWidth + 'px');
+  $$('.mode').forEach(g => {
+    const b = $('[data-mode][aria-pressed="true"]', g); if (!b) return;
+    g.style.setProperty('--x', b.offsetLeft + 'px');
+    g.style.setProperty('--w', b.offsetWidth + 'px');
+  });
 }
 function setMode(m, x, y) {
   if (m === mode && document.body.dataset.ready) return;
@@ -290,7 +293,7 @@ function showDlg(d) {
   const p = d.firstElementChild, scan = $('.dlg-scan', p), items = $$('[data-in]', p);
   G.killTweensOf([p, scan, ...items]);
   // configuratore: di traverso, da sinistra verso destra (l'auto 3D è a destra)
-  if (d.id === 'cfg') G.set(p, innerWidth > 900 ? { transformPerspective: 1400, rotationY: 17, rotationX: 2, transformOrigin: '0% 50%' } : { rotationY: 0, rotationX: 0 });
+  if (d.id === 'cfg') G.set(p, innerWidth > 900 ? { transformPerspective: 950, rotationY: 27, rotationX: 4, rotationZ: -1.2, transformOrigin: '0% 50%' } : { rotationY: 0, rotationX: 0 });
   G.timeline()
     .fromTo(p, { clipPath: 'inset(50% 0% 50% 0%)', scaleX: .92, opacity: 1 }, { clipPath: 'inset(0% 0% 0% 0%)', scaleX: 1, duration: .75, ease: 'expo.inOut' }, 0)
     .fromTo(scan, { top: '50%', opacity: 1 }, { top: '100%', opacity: 0, duration: .75, ease: 'expo.inOut' }, 0)
@@ -451,7 +454,7 @@ function setSection(code, tag) {
 const pre = { p: 0, target: 0 };
 async function loadScene() {
   try {
-    const mod = await import('./scene.js?v=20261214e');
+    const mod = await import('./scene.js?v=20261214f');
     Object.assign(mod.S, { mode: S.mode, assemble: ANIM ? 0 : 1, q: S.q });
     S = mod.S;
     scene = await mod.initScene($('#gl'), { reduced: RM, onProgress: f => { pre.target = f; } });
@@ -623,10 +626,11 @@ function setupMotion() {
   titleChars = splitChrome($('#title'));
   const hs = { trigger: '#hero', start: 'top top', end: 'bottom top', scrub: .6 };
   G.fromTo(titleChars, { yPercent: 0, rotateX: 0, opacity: 1, filter: 'blur(0px)' }, { yPercent: -60, rotateX: 70, opacity: 0, filter: 'blur(6px)', stagger: .02, ease: 'power1.in', immediateRender: false, scrollTrigger: { ...hs, end: 'bottom 25%' } });
-  G.fromTo('#hero .kicker, #hero .lede, #heroCta, .scroll-cue', { y: 0, opacity: 1 }, { y: -60, opacity: 0, stagger: .04, ease: 'none', immediateRender: false, scrollTrigger: { ...hs, start: '5% top', end: '55% top' } });
-  const cta = $('#heroCta');
-  cta.addEventListener('pointerenter', () => G.to(S, { boost: .45, duration: .5, ease: 'power2.out' }));
-  cta.addEventListener('pointerleave', () => G.to(S, { boost: 0, duration: 1.2, ease: 'power2.out' }));
+  G.fromTo('#hero .kicker, #heroCta, #heroContact, .scroll-cue', { y: 0, opacity: 1 }, { y: -60, opacity: 0, stagger: .04, ease: 'none', immediateRender: false, scrollTrigger: { ...hs, start: '5% top', end: '55% top' } });
+  $$('#heroCta, #heroContact').forEach(cta => {
+    cta.addEventListener('pointerenter', () => G.to(S, { boost: .45, duration: .5, ease: 'power2.out' }));
+    cta.addEventListener('pointerleave', () => G.to(S, { boost: 0, duration: 1.2, ease: 'power2.out' }));
+  });
 
   /* ---------- NEGOZIO: palco fisso, i 4 prodotti scorrono col dito/rotellina ---------- */
   const panels = $$('.panel'), n = panels.length;
@@ -670,14 +674,31 @@ function setupMotion() {
     if (scene) i === 0 ? scene.purge() : i !== 2 && scene.pop();
   };
   shopST = ScrollTrigger.create({
-    trigger: '#acquisti', start: 'top top', end: () => '+=' + innerHeight * (n - 1) * 1.25, pin: true,
-    animation: tl, scrub: .7,
+    trigger: '#acquisti', start: 'top top', end: () => '+=' + innerHeight * (n - 1) * .7, pin: true,
+    animation: tl, scrub: .5,
     onUpdate: self => showProduct(Math.min(n - 1, Math.round(self.progress * (n - 1)))),
   });
-  $$('#pnav button').forEach(b => b.onclick = () => {
-    const y = shopST.start + (shopST.end - shopST.start) * (+b.dataset.go) / (n - 1) + 1;
-    lenis ? lenis.scrollTo(y, { duration: 1.6 }) : scrollTo({ top: y });
-  });
+  const prodY = i => shopST.start + (shopST.end - shopST.start) * i / (n - 1) + (i ? 0 : 1);
+  const goProduct = (i, dur = .9) => lenis
+    ? lenis.scrollTo(prodY(i), { duration: dur, easing: t => 1 - Math.pow(1 - t, 3), lock: true })
+    : scrollTo({ top: prodY(i), behavior: 'smooth' });
+  $$('#pnav button').forEach(b => b.onclick = () => goProduct(+b.dataset.go, 1.1));
+  // una scrollata = un prodotto: dentro il negozio la rotellina/trackpad passa al prodotto vicino;
+  // al primo e all'ultimo lo scroll torna normale, cosi' si entra e si esce senza blocchi
+  let stepUntil = 0, stepTarget = 0;
+  addEventListener('wheel', e => {
+    if (!shopST || Math.abs(e.deltaY) < 1 || document.querySelector('dialog[open]')) return;
+    const y = lenis ? lenis.targetScroll : scrollY;
+    if (y < shopST.start - 4 || y > shopST.end + 4) return;
+    const busy = performance.now() < stepUntil;
+    const cur = busy ? stepTarget : Math.round(shopST.progress * (n - 1));
+    const nxt = cur + Math.sign(e.deltaY);
+    if (!busy && (nxt < 0 || nxt > n - 1)) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (busy) return;
+    stepTarget = nxt; stepUntil = performance.now() + 750;
+    goProduct(nxt);
+  }, { capture: true, passive: false });
 
   /* posizione nella storia per la scena 3D: -1 hero, 0..3 prodotti, 4 crew */
   const qIn = ScrollTrigger.create({ trigger: '#shopZone', start: 'top bottom', end: 'top top' });
@@ -709,7 +730,7 @@ function intro() {
   G.fromTo(S, { boost: 1 }, { boost: 0, duration: 2.6, ease: 'power3.out' });
   G.set('#title', { autoAlpha: 1 });
   G.from(titleChars, { yPercent: 130, rotateX: -95, rotateY: 25, z: -200, opacity: 0, filter: 'blur(10px)', stagger: .035, duration: 1.3, ease: 'expo.out', delay: .25 });
-  G.from('#hero .lede, #heroCta, .scroll-cue, .top > *', { y: 24, opacity: 0, stagger: .07, duration: 1, ease: 'power3.out', delay: .8 });
+  G.from('#heroCta, #heroContact, .scroll-cue, .top > *', { y: 24, opacity: 0, stagger: .07, duration: 1, ease: 'power3.out', delay: .8 });
   scramble($('#hero .kicker'), null, 1.2);
   setSection('SEZ.A/00', 'Performance division');
 }

@@ -22,6 +22,60 @@ XCUT = -99                         # auto intera (mettere es. -0.35 per tenere s
 BOX = ((-3.5, 3.5), (-1.6, 1.6), (-0.2, 2.1))   # elimina geometria "vagante" fuori dall'auto
 BIG = {'Front side kit', 'Chassi', 'hood', 'Glass connecting rubber', 'Tyre connector'}
 
+
+# sportellino del carburante (fianco posteriore destro, sopra la ruota): e' un'isola di geometria a se'
+CAP_BOX = ((2.1, 2.46), (1.0, 1.3), (1.0, 1.32))
+
+
+def drop_islands(bm, box):
+    bm.verts.ensure_lookup_table()
+    seen, gone = set(), []
+    for v in bm.verts:
+        if v.index in seen:
+            continue
+        isl, stack = [], [v]
+        seen.add(v.index)
+        while stack:
+            x = stack.pop(); isl.append(x)
+            for e in x.link_edges:
+                y = e.other_vert(x)
+                if y.index not in seen:
+                    seen.add(y.index); stack.append(y)
+        if all(box[0][0] < q.co.x < box[0][1] and box[1][0] < q.co.y < box[1][1] and box[2][0] < q.co.z < box[2][1] for q in isl):
+            gone += isl
+    if gone:
+        bmesh.ops.delete(bm, geom=gone, context='VERTS')
+    print('TAPPO rimosso: vertici', len(gone))
+
+
+
+def flatten_pocket(bm, box, pad=.05):
+    """porta a filo della fiancata i vertici dell'incavo: superficie stimata (quadratica) dai vertici tutto intorno"""
+    import numpy as np
+    (x0, x1), (y0, y1), (z0, z1) = box
+    ring, inner = [], []
+    for v in bm.verts:
+        x, y, z = v.co
+        if y < y0 - .05:
+            continue
+        inx, inz = x0 + .02 < x < x1 - .02, z0 + .02 < z < z1 - .02
+        if inx and inz:
+            inner.append(v)
+        elif x0 - pad < x < x1 + pad and z0 - pad < z < z1 + pad and y > y0:
+            ring.append(v)
+    if len(ring) < 12 or not inner:
+        print('INCAVO: niente da sistemare', len(ring), len(inner)); return
+    X = np.array([[1, v.co.x, v.co.z, v.co.x ** 2, v.co.z ** 2, v.co.x * v.co.z] for v in ring])
+    Y = np.array([v.co.y for v in ring])
+    coef, *_ = np.linalg.lstsq(X, Y, rcond=None)
+    moved = 0
+    for v in inner:
+        ys = float(np.dot(coef, [1, v.co.x, v.co.z, v.co.x ** 2, v.co.z ** 2, v.co.x * v.co.z]))
+        if v.co.y < ys - .001:
+            v.co.y = ys; moved += 1
+    bm.normal_update()
+    print('INCAVO riempito: vertici spostati', moved, 'su', len(inner))
+
 # 1) pulizia
 for o in list(bpy.data.objects):
     if o.type in ('LIGHT', 'CAMERA') or o.name == 'Plane':
@@ -51,6 +105,9 @@ for o in meshes:
     kill = [f for f in bm.faces if all(v.co.x < XCUT for v in f.verts) or
             any(not (BOX[0][0] < v.co.x < BOX[0][1] and BOX[1][0] < v.co.y < BOX[1][1] and BOX[2][0] < v.co.z < BOX[2][1]) for v in f.verts)]
     bmesh.ops.delete(bm, geom=kill, context='FACES')
+    if o.name.split('.')[0] == 'Front side kit':
+        drop_islands(bm, CAP_BOX)          # sportellino del carburante: pezzo separato, toglierlo non tocca la carrozzeria
+        flatten_pocket(bm, CAP_BOX)        # e l'incavo sotto torna a filo della fiancata
     bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
     bm.to_mesh(me)
     bm.free()

@@ -16,7 +16,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { makeCar } from './car.js?v=20261214e';
+import { makeCar } from './car.js?v=20261214f';
 
 /* stato condiviso: app.js lo anima con GSAP */
 export const S = {
@@ -209,8 +209,8 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   renderer.toneMappingExposure = .92;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x0b0c10);      // nero morbido: lascia spazio a toni ancora piu' scuri
-  scene.fog = new THREE.Fog(0x0b0c10, 26, 120);
+  scene.background = new THREE.Color(0x161719);      // grigio scuro (asfalto): lascia spazio a toni piu' scuri
+  scene.fog = new THREE.Fog(0x161719, 26, 120);
 
   const camera = new THREE.PerspectiveCamera(38, 1, .1, 200);
   camera.position.set(0, 0, 9);
@@ -286,21 +286,32 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     uniforms: bgU, depthWrite: false, fog: false,
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: `uniform vec3 uAcc; uniform vec2 uMouse; varying vec2 vUv;
+      float h2(vec2 q) { return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453); }
+      float vn(vec2 q) { vec2 i = floor(q), f = fract(q); f = f * f * (3. - 2. * f);
+        return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
       void main() {
         vec2 p = (vUv - vec2(.55, .44)) * vec2(1.9, 1.) + uMouse * .01;
-        // valori lineari (lo shader non converte da sRGB): base = #0b0c10, alone appena percettibile
-        float l = exp(-dot(p, p) * 9.) * .0075 + exp(-dot(p, p) * 2.2) * .0035;
-        vec3 col = vec3(.0033, .0037, .0052) + vec3(.62, .68, .8) * l + uAcc * l * .15;
+        // asfalto discreto: grana fine, inerti piu' chiari sparsi e chiazze larghe appena accennate
+        vec2 w = vUv * vec2(520., 300.);
+        float fine = h2(floor(w / .34));
+        float grit = h2(floor(w / .95) + 17.);
+        float stone = step(.93, grit) * (.5 + .5 * h2(floor(w / .95) + 3.));
+        float blot = vn(w / 22.) * .6 + vn(w / 7.) * .4;
+        float tex = (fine - .5) * .16 + stone * .28 + (blot - .5) * .22;
+        // valori lineari (lo shader non converte da sRGB): base = #161719 grigio scuro
+        vec3 base = vec3(.0080, .0086, .0098) * (1. + tex);
+        float l = exp(-dot(p, p) * 9.) * .006 + exp(-dot(p, p) * 2.2) * .003;
+        vec3 col = base + vec3(.62, .68, .8) * l + uAcc * l * .12;
         gl_FragColor = vec4(col, 1.);
       }`,
   }));
   back.position.set(0, 2, -150); back.renderOrder = -11; scene.add(back);
   const smoke = [];
   for (const [z, y, w, h, scale, speed, op, low, lum, seed] of [
-    [-110, 6, 380, 210, 1.1, .5, .34, .2, 1.35, .1],    // fondale lontano (piu' chiaro: prospettiva aerea)
-    [-70, 2, 260, 150, 1.4, .8, .24, .45, 1.05, .43],    // strato medio
-    [-40, -3, 170, 90, 1.8, 1.1, .18, .8, .8, .77],      // fumo basso, verso il suolo
-    [-20, -5, 110, 50, 2.3, 1.5, .08, .9, .62, .19],    // veli in primo piano (piu' scuri)
+    [-110, 6, 380, 210, 1.1, .5, .15, .2, 1.35, .1],    // fondale lontano (piu' chiaro: prospettiva aerea)
+    [-70, 2, 260, 150, 1.4, .8, .1, .45, 1.05, .43],    // strato medio
+    [-40, -3, 170, 90, 1.8, 1.1, .07, .8, .8, .77],      // fumo basso, verso il suolo
+    [-20, -5, 110, 50, 2.3, 1.5, .025, .9, .62, .19],    // veli in primo piano (piu' scuri)
   ]) {
     const m = new THREE.ShaderMaterial({
       uniforms: { ...bgU, uSeed: { value: seed }, uSpeed: { value: speed }, uScale: { value: scale }, uOp: { value: op }, uLow: { value: low }, uLum: { value: lum } },
@@ -484,7 +495,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
           col = mix(col, col.bgr * 1.4, blk);
         }
         col = mix(col, col * col * (3. - 2. * col), .32);
-        col += vec3(0., .003, .01) * (1. - col);
+        col += vec3(.001, .0015, .003) * (1. - col);   // neri appena freddi: lo sfondo resta grigio asfalto
         col *= 1. - smoothstep(.12, .75, r2) * .55;
         col += (h(vUv * uRes + fract(uTime) * 91.7) - .5) * .028;
         gl_FragColor = vec4(col, 1.);
@@ -508,7 +519,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   function anchors() {
     const vh = 2 * Math.tan(THREE.MathUtils.degToRad(19)) * 9, vw = vh * camera.aspect;
     const wide = camera.aspect > 1.05;
-    const sx = wide ? vw * .23 : 0, sy = wide ? -.05 : vh * .19;
+    const sx = wide ? vw * .2 : 0, sy = wide ? -.05 : vh * .19;
     const f = wide ? Math.min(1, vw / 12.5, vh / 6.6) : Math.min(.66, vw / 4.6, vh / 10);
     const A = (x, y, z, s, ry, rx) => ({ x, y, z, s, ry, rx });
     return {

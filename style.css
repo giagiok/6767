@@ -21,7 +21,7 @@
   --display: 'Bruno Ace SC', 'Arial Black', sans-serif;
   --big: 'Archivo', 'Arial Black', sans-serif;   /* titoli grandi: largo, pesante, inclinato (stile Fast & Furious) */
   --body: 'Space Grotesk', 'Segoe UI', Arial, sans-serif;
-  --mono: 'JetBrains Mono', Consolas, monospace;
+  --mono: 'Chakra Petch', 'Space Grotesk', sans-serif;
   --pad: clamp(1.25rem, 5vw, 4.5rem);
   --ease: cubic-bezier(.7, 0, .2, 1);
   /* cromo: cielo bianco, orizzonte scuro, riflesso blu in basso */
@@ -190,6 +190,7 @@ body.loading .hudui { opacity: 0; }
 #title { margin: 0 0 1.6rem; font: italic 900 expanded clamp(2.5rem, 7.2vw, 8rem)/.95 var(--big); letter-spacing: -.02em; text-transform: uppercase; }
 #title .line { display: block; }
 html.anim #title { visibility: hidden; }
+.cta-row { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: .6rem; }
 .lede { margin: 0 0 2.2rem; color: var(--chrome); font-size: clamp(1rem, 1.3vw, 1.2rem); max-width: 38ch; }
 .scroll-cue { position: absolute; left: 50%; bottom: 2.4rem; translate: -50% 0; margin: 0; display: grid; justify-items: center; gap: .7rem; font-size: .62rem; color: var(--mute); }
 .scroll-cue i { width: 1px; height: 44px; background: linear-gradient(var(--acc), transparent); position: relative; overflow: hidden; }
@@ -203,28 +204,41 @@ html.anim #title { visibility: hidden; }
 .shop-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .shop-head h2 { margin: 0; font-size: .72rem; font-weight: 500; color: var(--ink); }
 .shop-head h2 span { color: var(--mute); }
-.mode { position: relative; display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: rgba(4, 6, 10, .85); }
-.mode button { position: relative; z-index: 1; border: 0; background: none; padding: .5rem 1rem; border-radius: 999px; font: 600 .68rem var(--mono); text-transform: uppercase; letter-spacing: .1em; color: var(--mute); white-space: nowrap; transition: color .4s; }
+/* selettore di pagamento: barra inclinata come il configuratore, indicatore che scorre con riflesso */
+.mode { position: relative; display: inline-flex; align-items: stretch; margin: 0 0 1.1rem; padding: 4px; transform: skewX(-14deg);
+  background: linear-gradient(180deg, rgba(14, 20, 34, .92), rgba(4, 6, 10, .92)); border: 1px solid rgba(127, 178, 255, .22);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .6), 0 14px 34px -18px var(--acc); }
+.mode::after { content: ''; position: absolute; left: -1px; top: -1px; width: 22px; height: 3px; background: var(--acc); box-shadow: 0 0 10px var(--acc); }
+.mode-l { display: grid; place-items: center; padding: 0 .9rem 0 .6rem; margin-right: 4px; border-right: 1px solid rgba(127, 178, 255, .18); font: 600 .58rem var(--mono); letter-spacing: .18em; text-transform: uppercase; color: var(--acc2); }
+.mode-l, .mode button { transform: skewX(14deg); }
+.mode button { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: .55rem; border: 0; background: none; padding: .62rem 1.15rem; font: 700 .7rem var(--mono); text-transform: uppercase; letter-spacing: .12em; color: var(--mute); white-space: nowrap; transition: color .4s; }
+.mode button i { width: 7px; height: 7px; border: 1px solid currentColor; transform: rotate(45deg); transition: background .4s, box-shadow .4s; }
 .mode button[aria-pressed="true"] { color: #fff; }
-.mode::before { content: ''; position: absolute; top: 3px; bottom: 3px; left: 3px; width: var(--w, 50%); border-radius: 999px; background: var(--acc); box-shadow: 0 0 18px -2px var(--acc); transform: translateX(var(--x, 0)); transition: transform .55s var(--ease), width .55s var(--ease); }
+.mode button[aria-pressed="true"] i { background: #fff; box-shadow: 0 0 8px #fff; }
+.mode button:not([aria-pressed="true"]):hover { color: var(--ink); }
+.mode::before { content: ''; position: absolute; top: 4px; bottom: 4px; left: 0; width: var(--w, 50%); transform: translateX(var(--x, 0));
+  background: linear-gradient(100deg, color-mix(in srgb, var(--acc) 80%, #000), var(--acc) 45%, color-mix(in srgb, var(--acc) 70%, #fff) 50%, var(--acc) 56%, color-mix(in srgb, var(--acc) 80%, #000));
+  background-size: 260% 100%; box-shadow: 0 0 22px -4px var(--acc), 0 0 0 1px color-mix(in srgb, var(--acc) 50%, #fff) inset;
+  transition: transform .55s var(--ease), width .55s var(--ease); animation: modeShine 3.2s linear infinite; }
+@keyframes modeShine { from { background-position: 130% 0; } to { background-position: -130% 0; } }
 .stage { position: relative; display: grid; align-items: center; min-height: 0; }
-.panel { grid-area: 1 / 1; max-width: min(580px, 46vw); }
+.panel { grid-area: 1 / 1; max-width: min(600px, 40vw); margin-left: clamp(0px, 6vw, 150px); }
 html.anim .panel:not(:first-child) { visibility: hidden; opacity: 0; }
-.p-idx { margin: 0 0 1rem; display: flex; align-items: center; gap: .8rem; font-size: .68rem; color: var(--mute); }
+.p-idx { margin: 0 0 1rem; display: flex; align-items: center; gap: .8rem; font-size: .76rem; color: var(--mute); }
 .p-idx b { color: var(--ink); font-weight: 500; }
 .p-idx i { width: 40px; height: 1px; background: var(--acc); }
-.badge { margin: 0 0 .6rem; color: var(--acc2); font: 500 .74rem var(--mono); text-transform: uppercase; letter-spacing: .14em; }
+.badge { margin: 0 0 .6rem; color: var(--acc2); font: 600 .82rem var(--mono); text-transform: uppercase; letter-spacing: .14em; }
 .panel h3 .word { white-space: nowrap; }      /* le parole lunghe (PERFORMANCE) non si spezzano piu' */
-.panel h3 { margin: 0 0 1rem; font: italic 900 expanded clamp(1.7rem, 3.25vw, 3.7rem)/1.02 var(--big); letter-spacing: -.02em; text-transform: uppercase; perspective: 600px; }
-.desc { margin: 0 0 1.2rem; color: var(--chrome); font-size: 1.08rem; max-width: 40ch; }
-.feats { list-style: none; margin: 0 0 1.6rem; padding: 0; display: grid; gap: .35rem; color: var(--mute); font-size: .95rem; }
+.panel h3 { margin: 0 0 1rem; font: italic 900 expanded clamp(1.9rem, 3.5vw, 4rem)/1.02 var(--big); letter-spacing: -.02em; text-transform: uppercase; perspective: 600px; }
+.desc { margin: 0 0 1.2rem; color: var(--chrome); font-size: 1.2rem; max-width: 40ch; }
+.feats { list-style: none; margin: 0 0 1.6rem; padding: 0; display: grid; gap: .4rem; color: var(--mute); font-size: 1.05rem; }
 .feats li { display: flex; align-items: baseline; gap: .8rem; }
 .feats li::before { content: ''; flex: none; width: 6px; height: 6px; border: 1px solid var(--acc); transform: rotate(45deg) translateY(-1px); }
-.save { margin: -.6rem 0 1.4rem; color: var(--acc2); font: 500 .8rem var(--mono); text-transform: uppercase; letter-spacing: .06em; }
+.save { margin: -.6rem 0 1.4rem; color: var(--acc2); font: 600 .86rem var(--mono); text-transform: uppercase; letter-spacing: .06em; }
 .buy { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.8rem; }
 .price { margin: 0; display: grid; }
-.pv { font: 400 clamp(1.6rem, 2.4vw, 2.2rem)/1 var(--display); font-variant-numeric: tabular-nums; }
-.pm { color: var(--mute); font: 500 .62rem var(--mono); text-transform: uppercase; letter-spacing: .12em; margin-top: .45rem; }
+.pv { font: 400 clamp(1.8rem, 2.7vw, 2.5rem)/1 var(--display); font-variant-numeric: tabular-nums; }
+.pm { color: var(--mute); font: 500 .68rem var(--mono); text-transform: uppercase; letter-spacing: .12em; margin-top: .45rem; }
 
 /* scheda telemetria fluttuante, vicino al modello 3D */
 .tele { position: absolute; right: calc(var(--pad) + .5rem); top: 9.5rem; width: 230px; padding: .9rem 1rem 1rem; font-size: .62rem; color: var(--mute);
@@ -252,7 +266,7 @@ html.anim .panel:not(:first-child) { visibility: hidden; opacity: 0; }
   .shop-head h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .shop-head { justify-content: center; }
   .stage { align-items: end; }
-  .panel { max-width: 560px; width: 100%; }
+  .panel { max-width: 560px; width: 100%; margin-left: 0; }
   .panel h3 { font-size: clamp(1.7rem, 7.6vw, 3rem); margin-bottom: .6rem; }
   .p-idx { margin-bottom: .5rem; }
   .badge { margin-bottom: .35rem; }
@@ -438,7 +452,8 @@ legend.sec + * { clear: both; }
 @media (max-width: 640px) {
   .nav a { display: none; }
   .btn { min-height: 48px; padding: 0 1.3rem; }
-  .mode button { padding: .45rem .8rem; font-size: .62rem; }
+  .mode button { padding: .5rem .7rem; font-size: .62rem; }
+  .mode-l { display: none; }
 }
 
 /* ---------- movimento ridotto ---------- */
@@ -488,3 +503,7 @@ body.glitch::before { animation: glitch-veil .5s steps(1, end) both; }
 
 /* menu Antilag: le ultime 4 tacche di Fiamma e Scoppiettio diventano arancioni quando le raggiungi */
 .rng .seg::after { background: linear-gradient(90deg, color-mix(in srgb, var(--acc) 75%, #000) 0%, var(--acc) 48%, var(--acc2) 80%, #ff7a1a 80%, #ff9a3c 100%); }
+
+/* nessuna scritta selezionabile col cursore; i campi del modulo restano utilizzabili */
+body { -webkit-user-select: none; user-select: none; }
+input, textarea, select, [contenteditable], .thx-in pre { -webkit-user-select: text; user-select: text; }

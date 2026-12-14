@@ -142,6 +142,27 @@ void main() {
   gl_FragColor = vec4(col * (.72 + heat * .8), a * .82);
 }`;
 
+/* parcheggio: ologramma che si espande a cerchio dall'auto, il fisico lo segue */
+const PARK_VS = `
+varying vec3 vWP; varying vec3 vN; varying vec3 vV;
+void main() {
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vWP = wp.xyz; vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - wp.xyz);
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}`;
+const PARK_FS = `
+uniform float uRad; uniform float uHoloR; uniform float uTime; uniform vec3 uCol; uniform vec3 uCenter;
+varying vec3 vWP; varying vec3 vN; varying vec3 vV;
+void main() {
+  float d = length(vWP.xz - uCenter.xz);
+  if (d > uHoloR || d < uRad - 1.5) discard;
+  float fr = pow(1. - abs(dot(normalize(vN), normalize(vV))), 2.);
+  float scan = .55 + .45 * step(.5, fract(vWP.y * 3. - uTime * 1.6));
+  float front = smoothstep(4., 0., uHoloR - d);
+  vec3 col = uCol * ((.3 + fr * 1.5) * scan + front * 1.6);
+  gl_FragColor = vec4(col, clamp(.3 + fr * .6 + front, 0., 1.) * .9);
+}`;
+
 const HOLO_VS = `
 varying vec3 vN; varying vec3 vV; varying float vWY;
 void main() {
@@ -244,6 +265,109 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
   holder.add(smoke.pts, fire.pts, sparks.pts);
   const glow = new THREE.PointLight(0xff7a2a, 0, 7, 1.6);
   holder.add(glow);
+
+  /* ---------- parcheggio americano (Blender: models/parking.glb) ---------- */
+  const parkU = { uRad: { value: 0 }, uHoloR: { value: 0 }, uTime: holoU.uTime, uCol: { value: new THREE.Color('#3d86ff') },
+    uCenter: { value: new THREE.Vector3() } };
+  const parkHolo = new THREE.ShaderMaterial({ uniforms: parkU, vertexShader: PARK_VS, fragmentShader: PARK_FS, transparent: true,
+    depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false });
+  const parkLights = [];
+  let park = null, parkMax = 1;
+  // asfalto: grana, inerti e chiazze (texture generata, si ripete sul piazzale)
+  const asphaltTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 512;
+    const x = c.getContext('2d'), im = x.createImageData(512, 512);
+    for (let i = 0; i < 512 * 512; i++) {
+      const n = Math.random(), st = Math.random() < .035 ? 40 + Math.random() * 50 : 0;
+      const v = 52 + n * 26 + st;
+      im.data[i * 4] = v; im.data[i * 4 + 1] = v; im.data[i * 4 + 2] = v * 1.04; im.data[i * 4 + 3] = 255;
+    }
+    x.putImageData(im, 0, 0);
+    // macchie d'olio e rattoppi piu' scuri
+    for (let i = 0; i < 26; i++) {
+      const g = x.createRadialGradient(0, 0, 0, 0, 0, 1);
+      const px = Math.random() * 512, py = Math.random() * 512, r = 18 + Math.random() * 60;
+      x.save(); x.translate(px, py); x.scale(r, r * (.5 + Math.random() * .6));
+      g.addColorStop(0, 'rgba(0,0,0,.28)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      x.fillStyle = g; x.beginPath(); x.arc(0, 0, 1, 0, 7); x.fill(); x.restore();
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(16, 16); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    return t;
+  })();
+  const PLOOK = {
+    Paint: { color: '#c9ccd2', roughness: .78, emissive: '#ffffff', emissiveIntensity: .015 },
+    PaintYellow: { color: '#c9a227', roughness: .75 },
+    Concrete: { color: '#606267', roughness: .92 },
+    Planter: { color: '#0c100d', roughness: 1 },
+    Bollard: { color: '#d4a514', roughness: .45, metalness: .2 },
+    BollardCap: { color: '#131315', roughness: .6 },
+    Shrub: { color: '#14211a', roughness: .95 },
+    Metal: { color: '#3a3f47', roughness: .36, metalness: .85 },
+    LampGlow: { color: '#ffffff', emissive: '#eef4ff', emissiveIntensity: 3.2, toneMapped: false },
+    Asphalt: { color: '#3a3b3f', roughness: .94, map: asphaltTex, transparent: true, depthWrite: false },
+  };
+  // ogni materiale del parcheggio: dietro l'onda e' fisico (con un bordo luminoso), davanti non c'e';
+  // l'asfalto davanti all'onda mostra una griglia olografica
+  const parkify = (m, ground) => {
+    m.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, parkU);
+      sh.vertexShader = 'varying vec3 vPW;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vPW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = 'uniform float uRad; uniform float uHoloR; uniform float uTime; uniform vec3 uCol; uniform vec3 uCenter; varying vec3 vPW;\n' +
+        sh.fragmentShader.replace('void main() {', `void main() {
+  float pd = length(vPW.xz - uCenter.xz);
+  ${ground ? `if (pd > uRad) {
+    if (pd > uHoloR) discard;
+    vec2 g = abs(fract(vPW.xz / 2.5) - .5);
+    float line = smoothstep(.47, .5, max(g.x, g.y));
+    float front = smoothstep(4., 0., uHoloR - pd);
+    float a = (line * .35 + front * .5) * (1. - smoothstep(60., 110., pd));
+    if (a < .01) discard;
+    gl_FragColor = vec4(uCol * (line * .8 + front * 1.2), a);
+    return;
+  }` : 'if (pd > uRad) discard;'}`)
+          .replace('#include <dithering_fragment>', `#include <dithering_fragment>
+  gl_FragColor.rgb += uCol * smoothstep(1.8, 0., uRad - pd) * .9;
+  ${ground ? 'gl_FragColor.a *= 1. - smoothstep(55., 115., pd);' : ''}`);
+    };
+    m.customProgramCacheKey = () => 'park' + (ground ? 'g' : 'o');
+  };
+  const loadPark = () => loader.loadAsync('models/parking.glb?v=20261214f').then(g => {
+    park = g.scene;
+    const made = {};
+    const meshes = [];
+    park.traverse(o => { if (o.isMesh) meshes.push(o); });
+    for (const o of meshes) {
+      const n = o.material.name, L = PLOOK[n];
+      if (L) {
+        if (!made[n]) {
+          const mm = new THREE.MeshStandardMaterial({ name: n });
+          for (const [k, v] of Object.entries(L)) { if (k === 'color' || k === 'emissive') mm[k].set(v); else mm[k] = v; }
+          parkify(mm, n === 'Asphalt');
+          made[n] = mm;
+        }
+        o.material = made[n];
+      }
+      o.frustumCulled = false;
+      if (n === 'Asphalt') { o.renderOrder = -2; continue; }
+      const h = new THREE.Mesh(o.geometry, parkHolo);       // copia olografica
+      h.renderOrder = 9; h.frustumCulled = false; o.add(h);
+    }
+    // i tre lampioni piu' vicini all'auto accendono pozze di luce vere sull'asfalto
+    const lamps = [];
+    park.traverse(o => { if (o.name.startsWith('Lamp_')) lamps.push(o); });
+    lamps.sort((p, q) => p.position.lengthSq() - q.position.lengthSq());
+    for (const lp of lamps.slice(0, 3)) {
+      const sl = new THREE.SpotLight(0xe8f0ff, 0, 60, .62, .9, 1.4);
+      sl.position.copy(lp.position);
+      sl.target.position.set(lp.position.x, 0, lp.position.z);
+      park.add(sl, sl.target);
+      parkLights.push(sl);
+    }
+    const b = new THREE.Box3().setFromObject(park);
+    parkMax = Math.max(b.max.x, -b.min.x, b.max.z, -b.min.z) * 1.15;
+    holder.add(park);
+  }).catch(e => console.warn('Parcheggio non disponibile', e));
   // luci dedicate all'auto: un occhio di bue dall'alto e un controluce blu
   const key = new THREE.SpotLight(0xe6eeff, 0, 60, .55, .8, 1.4);
   const back = new THREE.PointLight(0x2f6bff, 0, 40, 1.6);
@@ -252,7 +376,8 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
   // caricamento dell'auto: parte DOPO l'intro (load), cosi' l'intro resta fluida
   const loader = sharedLoader || new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/libs/draco/gltf/'));
   let loading = false, shadowM = null;
-  const startLoad = () => { if (loading) return; loading = true; loader.loadAsync('models/skyline.glb').then(g => {
+  let parkP = null;
+  const startLoad = () => { if (loading) return; loading = true; parkP = loadPark(); loader.loadAsync('models/skyline.glb?v=20261214f').then(g => {
     const car = g.scene;
     holder.add(car);
     car.add(makePlate());
@@ -332,10 +457,13 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
     const sh = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 2.7), shadowM);
     sh.rotation.x = -Math.PI / 2; sh.position.y = .012; sh.renderOrder = 2; car.add(sh);
     // shader compilati subito (auto reale + ologramma + fiamme): al clic non c'e' nessuno scatto
-    placement(); root.visible = true; holos.forEach(h => { h.visible = true; });
-    const done = () => { root.visible = false; holos.forEach(h => { h.visible = false; }); holoOn = false; ready = true; };
-    const comp = renderer.compileAsync ? renderer.compileAsync(root, camera, scene) : Promise.resolve(renderer.compile(root, camera, scene));
-    Promise.race([comp, new Promise(r => setTimeout(r, 4000))]).then(done, done);
+    parkP.finally(() => {
+      placement(); root.visible = true; holos.forEach(h => { h.visible = true; });
+      parkU.uRad.value = parkU.uHoloR.value = 1e4;            // tutto visibile per compilare gli shader
+      const done = () => { root.visible = false; holos.forEach(h => { h.visible = false; }); holoOn = false; parkU.uRad.value = parkU.uHoloR.value = 0; ready = true; };
+      const comp = renderer.compileAsync ? renderer.compileAsync(root, camera, scene) : Promise.resolve(renderer.compile(root, camera, scene));
+      Promise.race([comp, new Promise(r => setTimeout(r, 4000))]).then(done, done);
+    });
   }).catch(e => console.warn('Skyline non disponibile', e)); };
 
   /* stato */
@@ -411,6 +539,16 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
     const needHolo = U.uCut.value < maxY + .3 && holoU.uHolo.value > minY;
     if (needHolo !== holoOn) { holoOn = needHolo; holos.forEach(h => { h.visible = needHolo; }); }
     if (shadowM) shadowM.opacity = .8 * cp;
+    if (park) {
+      const sc = root.scale.x;
+      park.updateMatrixWorld(true);
+      parkU.uCenter.value.setFromMatrixPosition(park.matrixWorld);
+      const R = parkMax * sc;
+      parkU.uHoloR.value = R * ease(clamp01((a - .08) / .6));
+      parkU.uRad.value = R * ease(clamp01((a - .36) / .64));
+      const lit = clamp01((a - .6) / .4);
+      parkLights.forEach(l => { l.intensity = 420 * lit * sc * sc / 6.25; });
+    }
 
     // fiammate: solo quando l'auto è reale
     const real = cp > .85 && on;
