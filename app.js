@@ -454,7 +454,7 @@ function setSection(code, tag) {
 const pre = { p: 0, target: 0 };
 async function loadScene() {
   try {
-    const mod = await import('./scene.js?v=20261214g');
+    const mod = await import('./scene.js?v=20261214i');
     Object.assign(mod.S, { mode: S.mode, assemble: ANIM ? 0 : 1, q: S.q });
     S = mod.S;
     scene = await mod.initScene($('#gl'), { reduced: RM, onProgress: f => { pre.target = f; } });
@@ -674,8 +674,8 @@ function setupMotion() {
     if (scene) i === 0 ? scene.purge() : i !== 2 && scene.pop();
   };
   shopST = ScrollTrigger.create({
-    trigger: '#acquisti', start: 'top top', end: () => '+=' + innerHeight * (n - 1) * .7, pin: true,
-    animation: tl, scrub: 1.1,
+    trigger: '#acquisti', start: 'top top', end: () => '+=' + innerHeight * (n - 1) * 1.15, pin: true,
+    animation: tl, scrub: .9,
     onUpdate: self => showProduct(Math.min(n - 1, Math.round(self.progress * (n - 1)))),
   });
   const prodY = i => shopST.start + (shopST.end - shopST.start) * i / (n - 1) + (i ? 0 : 1);
@@ -683,22 +683,6 @@ function setupMotion() {
     ? lenis.scrollTo(prodY(i), { duration: dur, easing: t => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2), lock: true })
     : scrollTo({ top: prodY(i), behavior: 'smooth' });
   $$('#pnav button').forEach(b => b.onclick = () => goProduct(+b.dataset.go, 1.8));
-  // una scrollata = un prodotto: dentro il negozio la rotellina/trackpad passa al prodotto vicino;
-  // al primo e all'ultimo lo scroll torna normale, cosi' si entra e si esce senza blocchi
-  let stepUntil = 0, stepTarget = 0;
-  addEventListener('wheel', e => {
-    if (!shopST || Math.abs(e.deltaY) < 1 || document.querySelector('dialog[open]')) return;
-    const y = lenis ? lenis.targetScroll : scrollY;
-    if (y < shopST.start - 4 || y > shopST.end + 4) return;
-    const busy = performance.now() < stepUntil;
-    const cur = busy ? stepTarget : Math.round(shopST.progress * (n - 1));
-    const nxt = cur + Math.sign(e.deltaY);
-    if (!busy && (nxt < 0 || nxt > n - 1)) return;
-    e.preventDefault(); e.stopImmediatePropagation();
-    if (busy) return;
-    stepTarget = nxt; stepUntil = performance.now() + 1500;
-    goProduct(nxt);
-  }, { capture: true, passive: false });
 
   /* posizione nella storia per la scena 3D: -1 hero, 0..3 prodotti, 4 crew */
   const qIn = ScrollTrigger.create({ trigger: '#shopZone', start: 'top bottom', end: 'top top' });

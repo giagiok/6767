@@ -16,7 +16,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { makeCar } from './car.js?v=20261214g';
+import { makeCar } from './car.js?v=20261214i';
 
 /* stato condiviso: app.js lo anima con GSAP */
 export const S = {
@@ -310,10 +310,10 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   back.position.set(0, 2, -150); back.renderOrder = -11; scene.add(back);
   const smoke = [];
   for (const [z, y, w, h, scale, speed, op, low, lum, seed] of [
-    [-110, 6, 380, 210, 1.1, .5, .19, .2, 1.35, .1],    // fondale lontano (piu' chiaro: prospettiva aerea)
-    [-70, 2, 260, 150, 1.4, .8, .13, .45, 1.05, .43],    // strato medio
-    [-40, -3, 170, 90, 1.8, 1.1, .09, .8, .8, .77],      // fumo basso, verso il suolo
-    [-20, -5, 110, 50, 2.3, 1.5, .035, .9, .62, .19],    // veli in primo piano (piu' scuri)
+    [-110, 6, 380, 210, 1.1, .5, .15, .2, 1.35, .1],    // fondale lontano (piu' chiaro: prospettiva aerea)
+    [-70, 2, 260, 150, 1.4, .8, .1, .45, 1.05, .43],    // strato medio
+    [-40, -3, 170, 90, 1.8, 1.1, .07, .8, .8, .77],      // fumo basso, verso il suolo
+    [-20, -5, 110, 50, 2.3, 1.5, .025, .9, .62, .19],    // veli in primo piano (piu' scuri)
   ]) {
     const m = new THREE.ShaderMaterial({
       uniforms: { ...bgU, uSeed: { value: seed }, uSpeed: { value: speed }, uScale: { value: scale }, uOp: { value: op }, uLow: { value: low }, uLum: { value: lum } },
@@ -394,7 +394,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     const c = document.createElement('canvas'); c.width = 256; c.height = 4;
     const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 256, 0);
     // LED del chip: blu elettrico
-    [[0, '#0030ff'], [.3, '#0a46ff'], [.55, '#1d63ff'], [.8, '#3a7dff'], [1, '#0030ff']].forEach(([o, col]) => g.addColorStop(o, col));
+    [[0, '#0a3cff'], [.5, '#1450ff'], [1, '#0a3cff']].forEach(([o, col]) => g.addColorStop(o, col));   // blu elettrico uniforme
     x.fillStyle = g; x.fillRect(0, 0, 256, 4);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.flipY = false;
     return t;
@@ -651,8 +651,9 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     if (wheel.visible && chipGlow) {
       ledT += dt;
       const cyc = (ledT % 3.6) / 3.6, burst = cyc > .82 ? Math.sin((cyc - .82) / .18 * Math.PI) : 0;
-      glowTex.offset.x = (glowTex.offset.x + dt * (reduced ? .02 : .12 + burst * .8)) % 1;
-      chipGlow.emissiveIntensity = 1 + Math.sin(time * 2.2) * .12 + burst * .8;     // bagliore contenuto (niente effetto flash)
+      // lampeggio lento (circa 2,6 s): da quasi spento a acceso, senza effetto flash
+      const blink = Math.pow(.5 + .5 * Math.sin(time * 2 * Math.PI / 2.6), 2);
+      chipGlow.emissiveIntensity = .12 + 1.05 * blink + burst * .5;
     }
     // manometro NOS
     if (bottle.visible) gauge.draw(1000 + Math.sin(time * 1.7) * 40 + (purges ? -120 : 0));

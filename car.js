@@ -333,11 +333,11 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
   }` : 'if (pd > uRad) discard;'}`)
           .replace('#include <dithering_fragment>', `#include <dithering_fragment>
   gl_FragColor.rgb += uCol * smoothstep(1.8, 0., uRad - pd) * .9;
-  ${ground ? 'gl_FragColor.a *= 1. - smoothstep(55., 115., pd);' : ''}`);
+  ${ground ? 'gl_FragColor.a *= 1. - smoothstep(190., 300., pd);' : ''}`);
     };
     m.customProgramCacheKey = () => 'park' + (ground ? 'g' : 'o');
   };
-  const loadPark = () => loader.loadAsync('models/parking.glb?v=20261214g').then(g => {
+  const loadPark = () => loader.loadAsync('models/parking.glb?v=20261214i').then(g => {
     park = g.scene;
     const made = {};
     const meshes = [];
@@ -384,7 +384,7 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
   const loader = sharedLoader || new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/libs/draco/gltf/'));
   let loading = false, shadowM = null;
   let parkP = null;
-  const startLoad = () => { if (loading) return; loading = true; parkP = loadPark(); loader.loadAsync('models/skyline.glb?v=20261214g').then(g => {
+  const startLoad = () => { if (loading) return; loading = true; parkP = loadPark(); loader.loadAsync('models/skyline.glb?v=20261214i').then(g => {
     const car = g.scene;
     holder.add(car);
     car.add(makePlate());
@@ -556,6 +556,8 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
       const lit = clamp01((a - .6) / .4);
       parkLights.forEach(l => { l.intensity = 210 * lit * sc * sc / 6.25; });
       if (garageAmb) garageAmb.intensity = 2.3 * lit;
+      // nel garage la nebbia si allontana: si vedono le file di pilastri e luci in profondita'
+      if (scene.fog) { const g = clamp01((a - .3) / .7); scene.fog.near = 26 + 44 * g; scene.fog.far = 120 + 200 * g; }
     }
 
     // fiammate: solo quando l'auto è reale
