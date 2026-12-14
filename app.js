@@ -87,15 +87,22 @@ $('#stage').innerHTML = P.map((p, i) => `
 </article>`).join('');
 $('#pnav').innerHTML = P.map((p, i) => `<button type="button" data-go="${i}"${i ? '' : ' aria-current="true"'}><b>${pad2(i + 1)}</b>${p.name}</button>`).join('');
 
-/* scheda telemetria del prodotto attivo */
+/* una scheda telemetria per ogni prodotto: ferma in alto a destra del suo prodotto, scorre via insieme a lui */
+const teles = P.map((p, i) => {
+  const el = document.createElement('aside');
+  el.className = 'tele mono'; el.setAttribute('aria-hidden', 'true');
+  el.innerHTML = `<p class="tele-h"><span class="tele-t">TELEMETRIA // ${pad2(i + 1)}</span><i></i></p><div class="tele-rows">${p.tele.map(r => `<div class="tele-row"><span>${r[0]}</span><b><span class="tv">${r[1]}</span><small>${r[2]}</small></b><s style="--v:${r[3]}%"></s></div>`).join('')}</div>`;
+  $('#turboTip').before(el);
+  return el;
+});
+/* quando il prodotto diventa attivo i valori si "decodificano" e le barre si riempiono */
 function renderTele(i) {
-  const p = P[i];
-  scramble($('#teleH'), `TELEMETRIA // ${pad2(i + 1)}`, .6);
-  $('#teleRows').innerHTML = p.tele.map(r => `<div class="tele-row"><span>${r[0]}</span><b><span class="tv">${r[1]}</span><small>${r[2]}</small></b><s style="--v:0%"></s></div>`).join('');
-  $$('#teleRows .tv').forEach((el, j) => scramble(el, p.tele[j][1], .9));
-  requestAnimationFrame(() => requestAnimationFrame(() => $$('#teleRows s').forEach((s, j) => s.style.setProperty('--v', p.tele[j][3] + '%'))));
+  const p = P[i], el = teles[i];
+  scramble($('.tele-t', el), `TELEMETRIA // ${pad2(i + 1)}`, .6);
+  $$('.tv', el).forEach((v, j) => scramble(v, p.tele[j][1], .9));
+  $$('s', el).forEach(b => b.style.setProperty('--v', '0%'));
+  requestAnimationFrame(() => requestAnimationFrame(() => $$('s', el).forEach((b, j) => b.style.setProperty('--v', p.tele[j][3] + '%'))));
 }
-renderTele(0);
 
 function countTo(el, to) {
   const from = el.dataset.v ? +el.dataset.v : to;
@@ -469,7 +476,7 @@ function setSection(code, tag) {
 const pre = { p: 0, target: 0 };
 async function loadScene() {
   try {
-    const mod = await import('./scene.js?v=20261214p');
+    const mod = await import('./scene.js?v=20261214q');
     Object.assign(mod.S, { mode: S.mode, assemble: ANIM ? 0 : 1, q: S.q });
     S = mod.S;
     scene = await mod.initScene($('#gl'), { reduced: RM, onProgress: f => { pre.target = f; } });
@@ -655,7 +662,7 @@ function setupMotion() {
     .from('.shop-head > *', { y: 30, opacity: 0, stagger: .1, duration: .4 }, 0)
     .from('#pnav', { opacity: 0, y: 30, duration: .4 }, .45);
   // i prodotti scorrono in verticale insieme ai loro modelli 3D: il successivo sale dal basso
-  const turboTip = $('#turboTip'), teleEl = $('#tele');
+  const turboTip = $('#turboTip');
   let teleX = -1, teleY = -1;
   // fra un prodotto e l'altro: separatore con il numero del prodotto in arrivo, linea a tacche e scansione
   const seps = P.slice(1).map((p, k) => {
@@ -702,17 +709,22 @@ function setupMotion() {
   G.ticker.add(() => {
     S.q = -1 + qIn.progress + (n - 1) * shopST.progress + qOut.progress;
     placeCards(Math.max(0, Math.min(n - 1, S.q)));
-    // telemetria olografica: ferma in alto a destra del prodotto (posizione a riposo del modello), visibile solo nel negozio
+    // telemetrie olografiche: una per prodotto, ferme in alto a destra del loro prodotto e trascinate via con lui
     {
-      const vis = Math.max(0, Math.min(1, (S.q + .35) / .3, (3.35 - S.q) / .3)) * (document.body.classList.contains('cfg-on') ? 0 : 1);
-      teleEl.style.opacity = vis.toFixed(3);
-      teleEl.style.visibility = vis > .01 ? 'visible' : 'hidden';
+      const qc = Math.max(0, Math.min(n - 1, S.q)), off = S.q < 0 ? -S.q * 100 : S.q > n - 1 ? -(S.q - n + 1) * 75 : 0;
+      const hide = document.body.classList.contains('cfg-on');
       const a = scene && scene.productAnchor ? scene.productAnchor() : null;
-      if (a) {
-        const w = teleEl.offsetWidth, h = teleEl.offsetHeight;
-        const x = Math.min(innerWidth - w - 18, Math.max(18, a.x)), y = Math.min(innerHeight - h - 18, Math.max(76, a.y - h));
-        if (Math.abs(x - teleX) > .5 || Math.abs(y - teleY) > .5) { teleX = x; teleY = y; teleEl.style.left = x + 'px'; teleEl.style.top = y + 'px'; }
-      }
+      teles.forEach((el, i) => {
+        const dd = i - qc, vis = hide ? 0 : Math.max(0, 1 - Math.abs(dd) * 1.7);
+        el.style.opacity = vis.toFixed(3);
+        el.style.visibility = vis > .01 ? 'visible' : 'hidden';
+        if (vis > .01) el.style.translate = `0 ${(dd * 135 + off).toFixed(3)}vh`;
+        if (a && i === 0) {
+          const w = el.offsetWidth, h = el.offsetHeight;
+          const x = Math.min(innerWidth - w - 18, Math.max(18, a.x)), y = Math.min(innerHeight - h - 18, Math.max(76, a.y - h));
+          if (Math.abs(x - teleX) > .5 || Math.abs(y - teleY) > .5) { teleX = x; teleY = y; teles.forEach(t => { t.style.left = x + 'px'; t.style.top = y + 'px'; }); }
+        }
+      });
     }
     // scritta sotto al turbo dell'Antilag
     const tip = scene && scene.turboTip && Math.abs(S.q - 1) < .4 && !document.body.classList.contains('cfg-on') ? scene.turboTip() : null;

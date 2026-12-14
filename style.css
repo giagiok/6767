@@ -643,3 +643,18 @@ html.turbo-hover, html.turbo-hover * { cursor: pointer; }
 .tele-row b { color: #e8f1ff; }
 .tele-row b small { color: #9fc3ff; }
 .tele-row s::before { background: color-mix(in srgb, var(--acc2) 18%, transparent); }
+
+/* ===== Bundle Performance: il vetro si allarga fino a contenere "PERFORMANCE" ===== */
+#p-bd { width: min-content; min-width: min(660px, 44vw); max-width: none; }
+#p-bd h3 .word { white-space: nowrap; }
+
+/* ===== configuratore antilag: tutto visibile senza scorrere (due colonne) ===== */
+@media (min-width: 901px) {
+  #cfg .cfg-in { width: min(800px, calc(100vw - 1.2rem)); max-height: calc(100svh - 1.2rem); }
+  #cfg .cfg-h { padding: 1.05rem 1.3rem .8rem; }
+  #cfg .cfg-b { grid-template-columns: 1fr 1fr; gap: .7rem; padding: .8rem 1.3rem .9rem; scrollbar-width: none; }
+  #cfg .cfg-b::-webkit-scrollbar { display: none; }
+  #cfg .cfg-b > fieldset:first-child { grid-column: 1 / -1; }
+  #cfg .snd { grid-template-columns: repeat(4, 1fr); }
+  #cfg .cfg-f { padding: .8rem 1.3rem .9rem; }
+}

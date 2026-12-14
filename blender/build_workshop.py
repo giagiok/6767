@@ -126,8 +126,11 @@ for (cx, cy, sx, sy) in ((1.0, Y0 + .04, 1.1, .06), (X0 + .04, 8.5, .06, 1.1)):
     box('Frame', (cx, cy, 2.26), (sx + .16 if sx > .5 else .08, sy + .16 if sy > .5 else .08, .1))
 # insegna al neon dell'Agenzia sulla parete di fondo
 # targa per il logo dell'Agenzia (il logo luminoso lo applica il sito, dal PNG ufficiale)
-box('Fixture', (X0 + .04, -9.3, 3.95), (.04, 4.6, 1.8))
-box('Neon', (X0 + .065, -9.3, 3.05), (.012, 4.4, .025))            # filo luminoso sotto la targa
+# schermo largo 6.2 x 2.5 m fra il banco (sotto) e la trave (sopra, z 4.5): centro Y -7.8, Z 3.15
+box('Frame', (X0 + .03, -7.8, 3.15), (.06, 6.36, 2.66))             # cornice
+box('Fixture', (X0 + .065, -7.8, 3.15), (.02, 6.2, 2.5))             # fondo scuro dello schermo
+box('Neon', (X0 + .08, -7.8, 1.86), (.012, 6.2, .025))              # filo luminoso sotto
+box('Neon', (X0 + .08, -7.8, 4.44), (.012, 6.2, .025))              # e sopra lo schermo
 
 # ---------------------------------------------------------------- soffitto: travi, condotte, plafoniere a tubo
 for y in (-8.0, -2.0, 4.0, 10.0):
@@ -161,9 +164,9 @@ for s in (1, -1):
     box('LiftBlue', (-1.1, y, .03), (.9, .9, .06))                    # piastra a terra
     box('Steel', (-1.1, y - s * .27, 1.95), (.12, .04, 3.7))          # guida
     box('LiftBlue', (-1.1, y - s * .4, .35), (.3, .3, .5))            # carrello
-    for a in (.45, -.5):                                              # bracci sotto l'auto
-        box('LiftBlue', (-1.1 + a * .9, y - s * 1.3, .22), (.12, 1.9, .1), rz=a * .45)
-        cyl('Rubber', (-1.1 + a * 1.3, y - s * 2.15, .3), .1, .1, 12)
+    for a in (1, -1):                                                 # bracci ripiegati lungo la colonna, fuori dall'ingombro dell'auto (|y| < 1.4)
+        box('LiftBlue', (-1.1 + a * .85, y - s * .5, .14), (1.6, .12, .1), rz=-a * s * .1)
+        cyl('Rubber', (-1.1 + a * 1.6, y - s * .58, .22), .1, .1, 12)
     box('Sticker', (-1.1 + .215, y, 2.6), (.01, .22, .22))
     box('Sticker', (-1.1 + .215, y, 2.3), (.01, .16, .16))
 cyl('Rubber', (-1.1, 0, .03), .04, 4.4, 8, rx=math.pi / 2)            # tubo idraulico a terra
@@ -237,12 +240,12 @@ cyl('Steel', (-5.6, 9.4, .22), .2, .44, 14, r2=.24)
 box('Shelf', (X0 + .55, -7.6, .95), (1.0, 3.2, .08))
 box('LiftBlue', (X0 + .55, -8.5, .45), (.9, 1.2, .9))
 for i in range(3): box('DrawerBlue', (X0 + 1.06, -8.5, .2 + i * .28), (.02, 1.1, .22))
-box('Shelf', (X0 + .3, -7.6, 2.4), (.5, 2.6, .05))
-for i, h in enumerate((.42, .55, .36, .48)):
-    tx = X0 + .3; ty = -8.5 + i * .55
-    cyl('Trophy', (tx, ty, 2.45), .1, .06, 12)
-    cyl('Trophy', (tx, ty, 2.48 + h / 2), .035, h, 8)
-    cyl('Trophy', (tx, ty, 2.5 + h), .13, .18, 14, r2=.05)
+# trofei sul piano del banco (la mensola alta e' stata tolta: ora li' c'e' lo schermo col logo)
+for i, h in enumerate((.32, .42, .28, .36)):
+    tx = X0 + .7; ty = -8.7 + i * .55
+    cyl('Trophy', (tx, ty, 1.02), .1, .06, 12)
+    cyl('Trophy', (tx, ty, 1.05 + h / 2), .035, h, 8)
+    cyl('Trophy', (tx, ty, 1.07 + h), .13, .18, 14, r2=.05)
 # scaffalature metalliche con ricambi
 def rack(x, y, rz, length=3.0, h=3.2):
     for s in (-1, 1):
