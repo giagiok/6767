@@ -240,12 +240,37 @@ cyl('Steel', (-5.6, 9.4, .22), .2, .44, 14, r2=.24)
 box('Shelf', (X0 + .55, -7.6, .95), (1.0, 3.2, .08))
 box('LiftBlue', (X0 + .55, -8.5, .45), (.9, 1.2, .9))
 for i in range(3): box('DrawerBlue', (X0 + 1.06, -8.5, .2 + i * .28), (.02, 1.1, .22))
-# trofei sul piano del banco (la mensola alta e' stata tolta: ora li' c'e' lo schermo col logo)
-for i, h in enumerate((.32, .42, .28, .36)):
-    tx = X0 + .7; ty = -8.7 + i * .55
-    cyl('Trophy', (tx, ty, 1.02), .1, .06, 12)
-    cyl('Trophy', (tx, ty, 1.05 + h / 2), .035, h, 8)
-    cyl('Trophy', (tx, ty, 1.07 + h), .13, .18, 14, r2=.05)
+# trofei sul piano del banco: coppe tornite (profilo di rivoluzione) con manici, su basamento a due gradini
+def lathe(mat, c, prof, seg=22, s=1.):
+    bm = bm_for(mat); x, y, z = c; rings = []
+    for (r, h) in prof:
+        rings.append([bm.verts.new((x + r * s * math.cos(2 * math.pi * i / seg), y + r * s * math.sin(2 * math.pi * i / seg), z + h * s)) for i in range(seg)])
+    for a, b in zip(rings, rings[1:]):
+        for i in range(seg):
+            j = (i + 1) % seg
+            try: bm.faces.new([a[i], a[j], b[j], b[i]])
+            except ValueError: pass
+
+
+CUP = [(0, 0), (.075, 0), (.075, .02), (.035, .045), (.022, .11), (.04, .14), (.04, .155), (.022, .18), (.02, .235),
+       (.05, .265), (.09, .315), (.11, .39), (.118, .47), (.108, .47), (.1, .4), (.08, .335), (.035, .29), (0, .285)]
+
+
+def trophy(x, y, z, s):
+    box('Marble', (x, y, z + .045 * s), (.26 * s, .26 * s, .09 * s))
+    box('Marble', (x, y, z + .12 * s), (.19 * s, .19 * s, .06 * s))
+    box('Trophy', (x + .096 * s, y, z + .06 * s), (.004, .12 * s, .04 * s))        # targhetta
+    lathe('Trophy', (x, y, z + .15 * s), CUP, s=s)
+    for sd in (1, -1):                                                           # manici
+        torus('Trophy', (x, y + sd * .12 * s, z + .15 * s + .4 * s), .05 * s, .011 * s, 14, 6, rx=math.pi / 2)
+
+
+for i, sc_ in enumerate((1.05, 1.25, 1.65, 1.2, 1.0)):
+    trophy(X0 + .72, -9.0 + i * .5, .99, sc_)
+# lampada da banco
+cyl('Fixture', (X0 + .5, -6.5, 1.0), .09, .03, 12)
+box('Fixture', (X0 + .5, -6.5, 1.25), (.03, .03, .5), ry=.3)
+cyl('Fixture', (X0 + .62, -6.5, 1.48), .07, .1, 12, r2=.11, ry=1.2)
 # scaffalature metalliche con ricambi
 def rack(x, y, rz, length=3.0, h=3.2):
     for s in (-1, 1):
@@ -277,12 +302,63 @@ for v in bm.verts:
         v.co.z = c0.z + d.z * (1 - .55 * min(1, abs(lx) / 2.3) ** 2)
     v.co.z = max(.02, v.co.z)
 
+# ---------------------------------------------------------------- dettagli: pavimento, parete sinistra, fusti, coni, estintore
+# linee gialle della baia del ponte e strisce di sicurezza giallo/nere davanti alle colonne
+for yy in (-3.75, 3.75):
+    box('Yellow', (0.2, yy, .003), (9.4, .09, .004))
+for xx in (-4.5, 4.9):
+    box('Yellow', (xx, 0, .003), (.09, 7.5, .004))
+for s in (1, -1):
+    for k in range(7):
+        box('Yellow' if k % 2 == 0 else 'Rubber', (-1.1 - .45 + k * .15, s * 3.55, .004), (.15, .45, .004), rz=0)
+# griglia di scolo
+box('Steel', (2.4, 0, .004), (1.6, .3, .006))
+for k in range(12):
+    box('Rubber', (1.7 + k * .128, 0, .008), (.04, .26, .004))
+# banco a parete con pannello forato e attrezzi appesi (fra il pilastro e la porta)
+bx = -.65
+box('Shelf', (bx, Y0 + .4, .95), (1.9, .7, .06))
+for dx in (-.88, .88):
+    box('Shelf', (bx + dx, Y0 + .4, .46), (.06, .62, .92))
+box('DrawerBlue', (bx + .45, Y0 + .4, .65), (.8, .6, .5))
+box('Peg', (bx, Y0 + .04, 1.95), (1.9, .03, 1.3))
+for k in range(5):                                       # chiavi appese
+    box('Steel', (bx - .75 + k * .12, Y0 + .07, 1.85 + k * .03), (.03, .015, .32 + k * .05))
+for k in range(4):                                       # cacciaviti col manico rosso
+    box('Steel', (bx - .05 + k * .1, Y0 + .07, 1.95), (.012, .012, .2))
+    box('Red', (bx - .05 + k * .1, Y0 + .075, 2.1), (.03, .03, .1))
+box('Steel', (bx + .55, Y0 + .08, 2.25), (.16, .05, .06))            # martello
+box('Rubber', (bx + .55, Y0 + .08, 2.07), (.03, .03, .3))
+cyl('Red', (bx + .6, Y0 + .1, 1.55), .12, .05, 16, rx=math.pi / 2)    # avvolgitubo
+box('Steel', (bx - .6, Y0 + .45, 1.06), (.18, .12, .14))             # morsa
+box('Steel', (bx - .6, Y0 + .58, 1.06), (.04, .14, .03))
+# fusti d'olio
+for (dx, dy, mat) in ((3.0, Y0 + .55, 'DrawerBlue'), (3.65, Y0 + .6, 'Red'), (3.3, Y0 + 1.15, 'DrawerBlue')):
+    cyl(mat, (dx, dy, .44), .29, .88, 20)
+    for zz in (.25, .62):
+        torus('Steel', (dx, dy, zz), .29, .012, 20, 4)
+    cyl('Steel', (dx + .1, dy, .885), .04, .02, 8)
+# coni
+for (cx, cy) in ((6.4, -2.6), (6.9, -3.4), (6.1, -4.1)):
+    cyl('Orange', (cx, cy, .3), .14, .55, 14, r2=.02)
+    box('Orange', (cx, cy, .015), (.36, .36, .03))
+    cyl('Steel', (cx, cy, .32), .1, .06, 14, r2=.085, caps=False)
+# estintore a parete
+cyl('Red', (2.15, Y0 + .14, .95), .08, .5, 14)
+cyl('Rubber', (2.15, Y0 + .14, 1.25), .03, .12, 8)
+box('Fixture', (2.15, Y0 + .04, .95), (.22, .02, .3))
+# bandiera a scacchi sopra la porta
+for i in range(8):
+    for j in range(3):
+        box('Steel' if (i + j) % 2 else 'Rubber', (.3 + i * .2, Y0 + .03, 3.1 + j * .2), (.2, .01, .2))
+
 # ---------------------------------------------------------------- oggetti per materiale + luci
 COLORS = {'Floor': (.12, .14, .2), 'Ceiling': (.03, .04, .06), 'Wall': (.08, .1, .2), 'WallLow': (.2, .24, .33), 'Trim': (.04, .05, .07),
           'Glass': (.2, .4, 1), 'Frame': (.1, .11, .13), 'Door': (.15, .16, .2), 'Neon': (.2, .45, 1), 'Fixture': (.08, .09, .12),
           'Beam': (.06, .07, .09), 'TubeBlue': (.4, .7, 1), 'TubePurple': (.8, .4, 1), 'LiftBlue': (.1, .3, .75), 'Steel': (.8, .8, .82),
           'Rubber': (.03, .03, .03), 'Sticker': (.95, .75, .1), 'DrawerBlue': (.15, .38, .85), 'Screen': (.2, .8, 1), 'Rim': (.25, .26, .3),
-          'Engine': (.15, .16, .18), 'Cardboard': (.5, .38, .25), 'Shelf': (.1, .11, .14), 'Trophy': (.85, .65, .2), 'Cloth': (.3, .32, .38)}
+          'Engine': (.15, .16, .18), 'Cardboard': (.5, .38, .25), 'Shelf': (.1, .11, .14), 'Trophy': (.85, .65, .2), 'Cloth': (.3, .32, .38),
+          'Marble': (.06, .06, .07), 'Yellow': (.9, .7, .1), 'Red': (.7, .05, .05), 'Orange': (1, .35, .05), 'Peg': (.22, .24, .28)}
 tris = 0
 for name, b in BM.items():
     me = bpy.data.meshes.new(name)
@@ -291,7 +367,7 @@ for name, b in BM.items():
     mat = bpy.data.materials.new(name)
     mat.diffuse_color = (*COLORS.get(name, (.5, .5, .5)), 1)
     me.materials.append(mat)
-    for p in me.polygons: p.use_smooth = name in ('Rubber', 'Rim', 'Cloth', 'Trophy')
+    for p in me.polygons: p.use_smooth = name in ('Rubber', 'Rim', 'Cloth', 'Trophy', 'Red', 'Orange')
     ob = bpy.data.objects.new(name, me)
     bpy.context.scene.collection.objects.link(ob)
 for i, (col, (x, y, z)) in enumerate(LAMPS):

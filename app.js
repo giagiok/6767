@@ -476,7 +476,7 @@ function setSection(code, tag) {
 const pre = { p: 0, target: 0 };
 async function loadScene() {
   try {
-    const mod = await import('./scene.js?v=20261215e');
+    const mod = await import('./scene.js?v=20261215f');
     Object.assign(mod.S, { mode: S.mode, assemble: ANIM ? 0 : 1, q: S.q });
     S = mod.S;
     scene = await mod.initScene($('#gl'), { reduced: RM, onProgress: f => { pre.target = f; } });
@@ -764,9 +764,7 @@ function setupMotion() {
     ScrollTrigger.create({ trigger: el, start: 'top 90%', onEnter: () => scramble(el, null, 1.1), onEnterBack: () => scramble(el, null, .8) });
   });
 
-  /* ---------- CREW ---------- */
-  const ct = splitChrome($('.crew-t'));
-  G.from(ct, { yPercent: 120, rotateX: -100, opacity: 0, filter: 'blur(8px)', stagger: .025, ease: 'power3.out', scrollTrigger: { trigger: '#crew', start: 'top 85%', end: 'top 35%', scrub: 1 } });
+  /* ---------- CREW (il titolo resta fermo: nessuna animazione) ---------- */
   G.from('.crew-p, .roles, .role-d, .apply > *', { y: 40, opacity: 0, stagger: .06, duration: 1, ease: 'expo.out', scrollTrigger: { trigger: '.crew-p', start: 'top 85%' } });
 
   ScrollTrigger.refresh();

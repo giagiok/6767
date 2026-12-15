@@ -447,7 +447,12 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
     Engine: { color: '#2a2d33', roughness: .45, metalness: .75 },
     Cardboard: { color: '#7d6140', roughness: .95 },
     Shelf: { color: '#1a1e27', roughness: .45, metalness: .7 },
-    Trophy: { color: '#d8a840', roughness: .22, metalness: 1 },
+    Trophy: { color: '#e0b04a', roughness: .16, metalness: 1, envMapIntensity: 1.4 },     // oro lucido
+    Marble: { color: '#16171c', roughness: .18, metalness: .1 },                           // basamento nero lucido
+    Yellow: { color: '#d9a514', roughness: .6 },                                           // vernice a terra
+    Red: { color: '#b3141c', roughness: .32, metalness: .35 },
+    Orange: { color: '#ff5a14', roughness: .5, emissive: '#ff5a14', emissiveIntensity: .05 },
+    Peg: { color: '#2e333e', roughness: .7, metalness: .3 },
     Cloth: { color: '#3d4352', roughness: .95 },
   };
 
@@ -481,11 +486,12 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
   const TEXOF = {
     Floor: ['epoxy', 3.2, .6], Wall: ['blocks', 2.2, 1.1], WallLow: ['concrete', 2.2, 1], Ceiling: ['concrete', 3, .8], Trim: ['paint', 1, .5],
     Frame: ['paint', 1.2, .5], Door: ['paint', 1.4, .6], Fixture: ['paint', 1, .4], Beam: ['paint', 1.4, .5], Shelf: ['paint', 1, .6],
-    LiftBlue: ['paint', .9, .8], DrawerBlue: ['paint', .7, .7], Steel: ['steel', .5, .4], Rim: ['steel', .4, .5], Trophy: ['steel', .3, .3],
+    LiftBlue: ['paint', .9, .8], DrawerBlue: ['paint', .7, .7], Steel: ['steel', .5, .4], Rim: ['steel', .4, .5],
     Rubber: ['rubber', .35, .8], Engine: ['grime', .6, 1], Cardboard: ['cardboard', .5, .8], Cloth: ['cloth', 1.6, .9],
+    Red: ['paint', .6, .5], Peg: ['paint', .5, .9], Yellow: ['grime', 1.2, .5],
   };
   let shopTex = null;
-  const loadPark = () => loader.loadAsync('models/workshop.glb?v=20261215e').then(g => {
+  const loadPark = () => loader.loadAsync('models/workshop.glb?v=20261215f').then(g => {
     park = g.scene;
     const made = {};
     const meshes = [];
@@ -549,7 +555,7 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
   const loader = sharedLoader || new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/libs/draco/gltf/'));
   let loading = false, shadowM = null;
   let parkP = null;
-  const startLoad = () => { if (loading) return; loading = true; parkP = loadPark(); loader.loadAsync('models/skyline.glb?v=20261215e').then(g => {
+  const startLoad = () => { if (loading) return; loading = true; parkP = loadPark(); loader.loadAsync('models/skyline.glb?v=20261215f').then(g => {
     const car = g.scene;
     holder.add(car);
     car.add(makePlate());

@@ -680,3 +680,39 @@ html.lg .panel .glint::before { content: ''; position: absolute; top: -60%; bott
 
 /* separatore "01" fra la home e il NOS: segue la pagina */
 .sep.sep0 { position: fixed; top: 0; left: var(--pad); height: 100vh; height: 100svh; align-content: center; z-index: 1; }
+
+/* ===== "Unisciti all'Agenzia": piu' grande e fermo (niente animazioni sul titolo) ===== */
+.crew-t { width: max-content; max-width: calc(100vw - 2 * var(--pad)); font-size: clamp(2.8rem, 7.4vw, 7.4rem); line-height: .95; margin-bottom: 1.4rem; }
+body.glitch .crew > .crew-t { animation: none; }
+
+/* ===== configuratore Antilag in "liquid glass" (come le schede prodotto) ===== */
+#cfg::backdrop { background: linear-gradient(90deg, rgba(0, 0, 0, .5) 0%, rgba(0, 0, 0, .3) 40%, transparent 70%); }
+#cfg .cfg-in { border: 0; border-radius: 26px; isolation: isolate;
+  background: linear-gradient(155deg, rgba(255, 255, 255, .13), rgba(255, 255, 255, .04) 38%, color-mix(in srgb, var(--acc) 9%, transparent) 75%, rgba(255, 255, 255, .06));
+  -webkit-backdrop-filter: blur(22px) saturate(180%) brightness(1.06); backdrop-filter: blur(22px) saturate(180%) brightness(1.06);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 -1px 0 rgba(255, 255, 255, .16), inset 1px 0 0 rgba(255, 255, 255, .14), inset -1px 0 0 rgba(255, 255, 255, .14),
+    inset 0 26px 34px -28px rgba(255, 255, 255, .35), 0 30px 80px -20px rgba(0, 0, 0, .75), 0 0 60px -30px var(--acc); }
+/* bordo a gradiente che ruota lentamente */
+#cfg .cfg-in::before { display: block; content: ''; position: absolute; inset: 0; width: auto; height: auto; top: 0; left: 0; border-radius: inherit; padding: 1.5px; z-index: 6; pointer-events: none; clip-path: none;
+  background: conic-gradient(from var(--gl-a), rgba(255, 255, 255, .55), rgba(255, 255, 255, .05) 22%, color-mix(in srgb, var(--acc2) 35%, transparent) 45%, rgba(255, 255, 255, .5) 52%, rgba(255, 255, 255, .05) 75%, rgba(255, 255, 255, .55));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: glSpin 9s linear infinite; }
+/* riflesso che scorre sul vetro */
+#cfg .cfg-in::after { left: -40%; top: -50%; bottom: -50%; width: 30%; z-index: 5; border-radius: 0; box-shadow: none; opacity: 1;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .07) 45%, rgba(255, 255, 255, .14) 50%, rgba(255, 255, 255, .07) 55%, transparent);
+  transform: rotate(16deg); animation: cfgGlint 8s ease-in-out infinite; }
+@keyframes cfgGlint { 0%, 55% { left: -40%; } 100% { left: 140%; } }
+#cfg .cfg-h { background: linear-gradient(180deg, rgba(255, 255, 255, .06), transparent); border-bottom: 1px solid rgba(255, 255, 255, .1); }
+#cfg .cfg-f { background: rgba(0, 0, 0, .14); border-top: 1px solid rgba(255, 255, 255, .08); }
+#cfg .cfg-f::before { display: none; }
+/* sezioni: lastre di vetro piu' chiare */
+#cfg .cfg-b > fieldset, #cfg .cfg-b > .rng { border-radius: 16px; clip-path: none; background: rgba(255, 255, 255, .045);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), inset 0 0 0 1px rgba(255, 255, 255, .05); }
+#cfg .cfg-b > fieldset:hover, #cfg .cfg-b > .rng:hover, #cfg .cfg-b > fieldset:focus-within, #cfg .cfg-b > .rng:focus-within { background: rgba(255, 255, 255, .075);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), inset 0 0 0 1px color-mix(in srgb, var(--acc2) 30%, transparent); }
+#cfg .snd button { border-radius: 12px; border-color: rgba(255, 255, 255, .1); background: rgba(255, 255, 255, .05); }
+#cfg .snd button:hover { background: rgba(255, 255, 255, .09); }
+#cfg .snd button[aria-checked="true"] { background: linear-gradient(160deg, color-mix(in srgb, var(--acc) 38%, transparent), rgba(255, 255, 255, .05) 75%); border-color: color-mix(in srgb, var(--acc2) 70%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 0 26px -8px var(--acc); }
+#cfg .ints button { background: rgba(255, 255, 255, .05); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1); }
+#cfg .ints button[aria-checked="true"] { background: linear-gradient(110deg, color-mix(in srgb, var(--acc) 80%, #000), var(--acc) 55%, color-mix(in srgb, var(--acc) 70%, #fff)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35); }
+#cfg .x { border-radius: 50%; background: rgba(255, 255, 255, .07); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2); }
