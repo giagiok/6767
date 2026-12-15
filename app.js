@@ -476,7 +476,7 @@ function setSection(code, tag) {
 const pre = { p: 0, target: 0 };
 async function loadScene() {
   try {
-    const mod = await import('./scene.js?v=20261215c');
+    const mod = await import('./scene.js?v=20261215d');
     Object.assign(mod.S, { mode: S.mode, assemble: ANIM ? 0 : 1, q: S.q });
     S = mod.S;
     scene = await mod.initScene($('#gl'), { reduced: RM, onProgress: f => { pre.target = f; } });
@@ -632,7 +632,7 @@ async function boot() {
   gl.uniform3f(uBg, 34 / 255, 37 / 255, 49 / 255);
   let k = 1, W = 1, H = 1, pos = [];
   const resize = () => {
-    k = Math.min(devicePixelRatio || 1, 1.5) * .8;
+    k = Math.min(devicePixelRatio || 1, 1.5);
     W = Math.max(1, Math.round(sec.clientWidth * k)); H = Math.max(1, Math.round(sec.clientHeight * k));
     cv.width = W; cv.height = H; gl.viewport(0, 0, W, H); gl.uniform2f(uRes, W, H);
     // fari: due per pilota (destro e sinistro della R34), all'altezza dei fianchi, in parte dietro la sagoma
