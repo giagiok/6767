@@ -681,70 +681,33 @@ html.lg .panel .glint::before { content: ''; position: absolute; top: -60%; bott
 /* separatore "01" fra la home e il NOS: segue la pagina */
 .sep.sep0 { position: fixed; top: 0; left: var(--pad); height: 100vh; height: 100svh; align-content: center; z-index: 1; }
 
-/* ===================== RACERS: sagome controluce con gli abbaglianti della R34 ===================== */
-.racers { position: relative; isolation: isolate; overflow: hidden; min-height: 100vh; min-height: 100svh; padding: 7.5rem var(--pad) 4rem;
-  display: grid; grid-template-rows: auto 1fr auto; background: #07080b; }
-/* bordi sfumati nel colore del sito */
-.racers::before, .racers::after { content: ''; position: absolute; left: 0; right: 0; height: 22vh; z-index: 3; pointer-events: none; }
-.racers::before { top: 0; background: linear-gradient(var(--bg), transparent); }
-.racers::after { bottom: 0; background: linear-gradient(transparent, var(--bg)); }
-/* nebbia che si muove piano */
-.rc-fog { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
-.rc-fog i { position: absolute; border-radius: 50%; filter: blur(60px); opacity: .55;
-  background: radial-gradient(closest-side, rgba(150, 160, 185, .32), rgba(120, 130, 155, .12) 55%, transparent); animation: rcFog 26s ease-in-out infinite alternate; }
-.rc-fog i:nth-child(1) { width: 70vw; height: 46vh; left: -12vw; top: 8vh; }
-.rc-fog i:nth-child(2) { width: 60vw; height: 40vh; right: -10vw; top: 2vh; animation-duration: 32s; animation-delay: -8s; }
-.rc-fog i:nth-child(3) { width: 90vw; height: 36vh; left: 5vw; top: 40vh; animation-duration: 38s; animation-delay: -15s; opacity: .4; }
-.rc-fog i:nth-child(4) { width: 50vw; height: 30vh; left: 30vw; top: 18vh; animation-duration: 29s; animation-delay: -4s; opacity: .35; }
-@keyframes rcFog { from { transform: translate3d(-4vw, 0, 0) scale(1); } to { transform: translate3d(5vw, -2vh, 0) scale(1.12); } }
-
-.rc-head { position: relative; z-index: 4; }
-.rc-head .kicker { margin: 0 0 .4rem; color: var(--mute); letter-spacing: .22em; text-transform: uppercase; font-size: .72rem; }
-.rc-t { margin: 0; font: italic 900 expanded clamp(3rem, 8vw, 7rem)/.95 var(--big); letter-spacing: -.02em; text-transform: uppercase; }
-.rc-sub { margin: 1.1rem 0 0; color: var(--mute); font-size: .78rem; letter-spacing: .22em; text-transform: uppercase; line-height: 1.7; }
-
-.rc-row { position: relative; z-index: 2; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 2vw; align-items: end; max-width: 1500px; width: 100%; justify-self: center; }
-.rc { position: relative; display: grid; justify-items: center; cursor: pointer; outline: none; --on: 0; }
-.rc-fig { position: relative; width: 100%; height: min(58vh, 560px); display: grid; place-items: end center; }
-.rc-fig img { position: absolute; z-index: 3; bottom: 0; left: 50%; height: 100%; width: auto; max-width: none; pointer-events: none; translate: -50% 0;
-  filter: brightness(.9) drop-shadow(0 0 1px rgba(210, 222, 245, .35)); transition: filter .5s var(--ease), transform .6s var(--ease); transform-origin: 50% 100%; }
-/* alone bianco dietro la sagoma (i fari nella nebbia) */
-.rc-halo { position: absolute; z-index: 1; left: -30%; right: -30%; top: 22%; bottom: 0; pointer-events: none;
-  background: radial-gradient(ellipse 50% 42% at 50% 64%, rgba(225, 233, 250, .55), rgba(170, 185, 215, .18) 45%, transparent 72%);
-  opacity: .35; transition: opacity .5s var(--ease), transform .6s var(--ease); }
-/* fari della R34: due proiettori per lato, dietro la sagoma all'altezza del cofano */
-.rc-lamp { position: absolute; z-index: 2; top: 66%; display: flex; gap: 6px; transform: translateY(-50%); }
-.rc-lamp.l { left: 4%; } .rc-lamp.r { right: 4%; flex-direction: row-reverse; }
-.rc-lamp i { position: relative; width: clamp(14px, 1.5vw, 22px); aspect-ratio: 1; border-radius: 50%;
-  background: radial-gradient(circle, #fff 0 34%, #dfe7ff 46%, rgba(170, 195, 255, .5) 58%, rgba(40, 50, 70, .9) 66%, #0b0d12 74%);
-  box-shadow: 0 0 6px 1px rgba(220, 230, 255, .35); opacity: .55; transition: opacity .35s, box-shadow .45s var(--ease); }
-.rc-lamp i + i { width: clamp(11px, 1.15vw, 17px); align-self: center; }
-/* striscia di luce orizzontale (flare) */
-.rc-beam { position: absolute; z-index: 2; left: -25%; right: -25%; top: 66%; height: 3px; transform: translateY(-50%) scaleX(.2); opacity: 0; pointer-events: none;
-  background: linear-gradient(90deg, transparent, rgba(200, 220, 255, .55) 30%, #fff 50%, rgba(200, 220, 255, .55) 70%, transparent); filter: blur(1px);
-  transition: opacity .4s, transform .6s var(--ease); }
-.rc-n { margin: 1.4rem 0 .35rem; font-size: .66rem; letter-spacing: .25em; color: var(--acc2); }
-.rc-name { position: relative; margin: 0; padding-bottom: .55rem; font: 500 clamp(1rem, 1.5vw, 1.35rem)/1 var(--mono); letter-spacing: .22em; text-transform: uppercase; color: #9aa1b2; transition: color .35s; }
-.rc-name::after { content: ''; position: absolute; left: 50%; bottom: 0; width: 120%; height: 1px; transform: translateX(-50%) scaleX(0);
+/* ===================== RACERS: mezzo busto in controluce, fumo e abbaglianti della R34 (sfondo in WebGL) ===================== */
+.racers { position: relative; isolation: isolate; overflow: hidden; height: 100vh; height: 100svh; min-height: 680px; background: var(--bg); }
+.rc-gl { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; display: block; }
+.rc-t { position: absolute; z-index: 5; left: var(--pad); top: clamp(4.5rem, 9vh, 6.5rem); margin: 0; font: italic 900 expanded clamp(3rem, 7.6vw, 7rem)/.95 var(--big); letter-spacing: -.02em; text-transform: uppercase; }
+.rc-row { position: absolute; z-index: 2; left: 50%; top: 0; bottom: 0; width: min(1500px, 84vw); translate: -50% 0; margin: 0; padding: 0; list-style: none;
+  display: grid; grid-template-columns: repeat(4, 1fr); will-change: transform; }
+.rc { position: relative; height: 100%; cursor: pointer; outline: none; }
+/* sagoma intera ma alta quanto la sezione: le gambe finiscono nel buio (mezzo busto) */
+.rc-fig { position: absolute; inset: 0; pointer-events: none; }
+.rc-fig img { position: absolute; left: 50%; top: 23%; height: 98%; width: auto; max-width: none; translate: -50% 0; transform-origin: 50% 30%;
+  filter: brightness(0) drop-shadow(0 0 1px rgba(205, 218, 245, .28)); transition: filter .6s var(--ease), transform .8s var(--ease); }
+/* abbaglianti accesi: bordo controluce piu' marcato */
+.rc.on .rc-fig img { filter: brightness(0) drop-shadow(0 0 1.2px rgba(240, 245, 255, .95)) drop-shadow(0 0 7px rgba(205, 220, 255, .35)); transform: scale(1.012); }
+/* pavimento buio davanti alle gambe, che sfuma nel colore del sito */
+.rc-floor { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; height: 40%; pointer-events: none;
+  background: linear-gradient(180deg, rgba(5, 6, 9, 0) 0%, rgba(5, 6, 9, .55) 14%, rgba(5, 6, 9, .93) 34%, rgba(6, 7, 10, .97) 62%, var(--bg) 100%); }
+.rc-caps { position: absolute; z-index: 4; left: 50%; top: 79%; width: min(1500px, 84vw); translate: -50% 0; display: grid; grid-template-columns: repeat(4, 1fr); pointer-events: none; will-change: transform; }
+.rc-cap { text-align: center; }
+.rc-n { margin: 0 0 .7rem; font-size: .66rem; font-weight: 600; letter-spacing: .3em; color: var(--acc2); }
+.rc-name { position: relative; display: inline-block; margin: 0; padding-bottom: .6rem; font: 500 clamp(1rem, 1.35vw, 1.35rem)/1 var(--mono); letter-spacing: .2em; text-transform: uppercase; color: #a3a9b6; transition: color .35s; }
+.rc-name::after { content: ''; position: absolute; left: -12%; right: -12%; bottom: 0; height: 1px; transform: scaleX(0);
   background: linear-gradient(90deg, transparent, var(--acc2), transparent); transition: transform .45s var(--ease); }
-.rc-hint { position: relative; z-index: 4; margin: 2.6rem 0 0; text-align: center; font-size: .62rem; letter-spacing: .3em; text-transform: uppercase; color: rgba(160, 168, 185, .45); }
-
-/* abbaglianti accesi (passaggio del cursore / tocco / tastiera) */
-.rc.on .rc-halo { opacity: 1; transform: scale(1.08); }
-.rc.on .rc-lamp i { opacity: 1; box-shadow: 0 0 14px 4px rgba(235, 242, 255, .9), 0 0 50px 16px rgba(190, 210, 255, .45), 0 0 120px 40px rgba(170, 195, 255, .18); animation: rcFlash .55s steps(1) 1; }
-.rc.on .rc-beam { opacity: .9; transform: translateY(-50%) scaleX(1); }
-.rc.on .rc-fig img { filter: brightness(.75) drop-shadow(0 0 1.5px rgba(235, 242, 255, .95)) drop-shadow(0 0 10px rgba(200, 215, 255, .35)); transform: scale(1.015); }
-.rc.on .rc-name { color: #fff; }
-.rc.on .rc-name::after { transform: translateX(-50%) scaleX(1); }
-/* doppio lampeggio prima di restare accesi */
-@keyframes rcFlash { 0% { opacity: 1; } 18% { opacity: .35; } 34% { opacity: 1; } 52% { opacity: .4; } 68% { opacity: 1; } }
-/* accensione quando la sezione entra in vista */
-.racers:not(.lit) .rc-lamp i { opacity: .08; box-shadow: none; }
-.racers:not(.lit) .rc-halo { opacity: .05; }
-
+.rc-cap.on .rc-name { color: #fff; }
+.rc-cap.on .rc-name::after { transform: scaleX(1); }
+.rc-hint { position: absolute; z-index: 4; left: 0; right: 0; bottom: 6%; margin: 0; text-align: center; font-size: .6rem; letter-spacing: .32em; text-transform: uppercase; color: rgba(160, 168, 185, .4); }
 @media (max-width: 760px) {
-  .racers { padding-top: 6rem; }
-  .rc-row { grid-template-columns: repeat(2, 1fr); row-gap: 2.6rem; }
-  .rc-fig { height: 38vh; }
+  .rc-row, .rc-caps { width: 100vw; }
+  .rc-fig img { top: 30%; height: 70%; }
+  .rc-name { font-size: .78rem; letter-spacing: .12em; }
 }
-html:not(.anim) .racers .rc-lamp i { opacity: .8; }
