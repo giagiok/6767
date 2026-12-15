@@ -5,6 +5,13 @@
    ========================================================= */
 @property --acc { syntax: '<color>'; inherits: true; initial-value: #1f6bff; }
 @property --acc2 { syntax: '<color>'; inherits: true; initial-value: #7fb2ff; }
+@property --cr1 { syntax: '<color>'; inherits: true; initial-value: #6a7fae; }
+@property --cr2 { syntax: '<color>'; inherits: true; initial-value: #4c6cc4; }
+@property --cr3 { syntax: '<color>'; inherits: true; initial-value: #8fb0f0; }
+@property --cr4 { syntax: '<color>'; inherits: true; initial-value: #dfe8fa; }
+@property --cs1 { syntax: '<color>'; inherits: true; initial-value: #20325f; }
+@property --cs2 { syntax: '<color>'; inherits: true; initial-value: #172548; }
+@property --cs3 { syntax: '<color>'; inherits: true; initial-value: #0e1832; }
 
 :root {
   --bg: #222531;
@@ -29,7 +36,7 @@
   /* cromo con piu' blu: riflesso argento in alto, meta' inferiore in blu acciaio */
   --chrome-g: linear-gradient(180deg, #f6f8fc 0%, #d3d9e4 14%, #8a93a6 30%, #3e4658 44%, #5f6b85 48%, #d4dbe8 53%, #9aa6bc 63%, #6a7fae 76%, #4c6cc4 86%, #8fb0f0 95%, #dfe8fa 100%);
 }
-body.red, .red { --acc: #d40000; --acc2: #ff5c50; }   /* soldi non rintracciabili = rosso Ferrari (Rosso Corsa) */
+body.red, .red { --acc: #d40000; --acc2: #ff5c50; --cr1: #ae6f6a; --cr2: #c4382c; --cr3: #f0988f; --cr4: #fae3df; --cs1: #5f2020; --cs2: #481717; --cs3: #320e0e; }   /* soldi non rintracciabili = rosso Ferrari (Rosso Corsa) */
 
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; background: #000; }
@@ -39,7 +46,7 @@ html.lenis, html.lenis body { height: auto; }
 body {
   margin: 0; background: var(--bg); color: var(--ink);
   font: 400 1.0625rem/1.55 var(--body);
-  transition: --acc .9s ease, --acc2 .9s ease;
+  transition: --acc .9s ease, --acc2 .9s ease, --cr1 .9s ease, --cr2 .9s ease, --cr3 .9s ease, --cr4 .9s ease, --cs1 .9s ease, --cs2 .9s ease, --cs3 .9s ease;
   overflow-x: clip;
 }
 body.loading { overflow: hidden; }
@@ -55,12 +62,12 @@ button { cursor: pointer; }
 
 /* ---------- testo cromato ---------- */
 .chrome, .chrome.split .char {
-  background: var(--chrome-g); background-size: 100% 100%;
+  background: linear-gradient(180deg, #f6f8fc 0%, #d3d9e4 14%, #8a93a6 30%, #3e4658 44%, #5f6b85 48%, #d4dbe8 53%, #9aa6bc 63%, var(--cr1) 76%, var(--cr2) 86%, var(--cr3) 95%, var(--cr4) 100%); background-size: 100% 100%;
   -webkit-background-clip: text; background-clip: text;
   color: transparent; -webkit-text-fill-color: transparent;
 }
 /* ombra a gradini (spessore 3D) + ombra morbida dietro alle lettere */
-.chrome { filter: drop-shadow(0 1px 0 #20325f) drop-shadow(0 2px 0 #172548) drop-shadow(0 2px 0 #0e1832) drop-shadow(0 12px 16px rgba(0, 0, 0, .6)); }
+.chrome { filter: drop-shadow(0 1px 0 var(--cs1)) drop-shadow(0 2px 0 var(--cs2)) drop-shadow(0 2px 0 var(--cs3)) drop-shadow(0 12px 16px rgba(0, 0, 0, .6)); }
 .chrome.split { background: none; }
 .chrome .char { padding: .14em .06em .1em 0; margin: -.14em -.06em -.1em 0; }   /* spazio per le lettere inclinate: niente tagli */
 
@@ -627,7 +634,7 @@ html.turbo-hover, html.turbo-hover * { cursor: pointer; }
 
 /* ===== telemetria olografica, ferma in alto a destra del prodotto ===== */
 .tele { position: fixed; left: auto; right: 4vw; top: 12vh; z-index: 2; width: 250px; padding: 1rem 1.15rem 1.1rem; clip-path: none; border-radius: 4px;
-  color: #9fc3ff; background: linear-gradient(180deg, color-mix(in srgb, var(--acc) 16%, transparent), color-mix(in srgb, var(--acc) 6%, transparent));
+  color: color-mix(in srgb, var(--acc2) 75%, #fff); background: linear-gradient(180deg, color-mix(in srgb, var(--acc) 16%, transparent), color-mix(in srgb, var(--acc) 6%, transparent));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc2) 55%, transparent), inset 0 0 24px color-mix(in srgb, var(--acc) 22%, transparent), 0 0 30px -6px var(--acc);
   transform: perspective(700px) rotateY(-16deg) rotateX(4deg); transform-origin: 0 100%; pointer-events: none;
   text-shadow: 0 0 8px color-mix(in srgb, var(--acc2) 70%, transparent); animation: holoFlick 4.2s steps(1) infinite; transition: opacity .35s; }
@@ -638,10 +645,10 @@ html.turbo-hover, html.turbo-hover * { cursor: pointer; }
   animation: holoScan 6s linear infinite; mix-blend-mode: screen; }
 @keyframes holoScan { to { background-position: 0 120px; } }
 @keyframes holoFlick { 0%, 100% { opacity: inherit; } 37% { filter: brightness(1.25); } 38% { filter: none; } 71% { filter: brightness(.8) hue-rotate(-8deg); } 72% { filter: none; } }
-.tele-h { color: #d6e6ff; border-bottom-color: color-mix(in srgb, var(--acc2) 35%, transparent); }
-.tele-row > span { color: color-mix(in srgb, #9fc3ff 80%, transparent); }
-.tele-row b { color: #e8f1ff; }
-.tele-row b small { color: #9fc3ff; }
+.tele-h { color: color-mix(in srgb, var(--acc2) 30%, #fff); border-bottom-color: color-mix(in srgb, var(--acc2) 35%, transparent); }
+.tele-row > span { color: color-mix(in srgb, color-mix(in srgb, var(--acc2) 75%, #fff) 80%, transparent); }
+.tele-row b { color: color-mix(in srgb, var(--acc2) 15%, #fff); }
+.tele-row b small { color: color-mix(in srgb, var(--acc2) 75%, #fff); }
 .tele-row s::before { background: color-mix(in srgb, var(--acc2) 18%, transparent); }
 
 /* ===== Bundle Performance: il vetro si allarga fino a contenere "PERFORMANCE" ===== */
@@ -658,3 +665,18 @@ html.turbo-hover, html.turbo-hover * { cursor: pointer; }
   #cfg .snd { grid-template-columns: repeat(4, 1fr); }
   #cfg .cfg-f { padding: .8rem 1.3rem .9rem; }
 }
+
+/* ===== liquid glass vero (Chromium): rifrazione sui bordi + aberrazione cromatica, filtro SVG generato per ogni scheda ===== */
+html.lg .panel { -webkit-backdrop-filter: none; backdrop-filter: none; background: linear-gradient(-75deg, rgba(255, 255, 255, .015), rgba(255, 255, 255, .06), rgba(255, 255, 255, .015));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), inset 0 -1px 0 rgba(255, 255, 255, .2), inset 1px 0 0 rgba(255, 255, 255, .18), inset -1px 0 0 rgba(255, 255, 255, .18),
+    inset 0 0 0 1px rgba(255, 255, 255, .06), inset 0 22px 30px -24px rgba(255, 255, 255, .35), inset 0 -18px 26px -22px rgba(255, 255, 255, .18), 0 18px 40px -18px rgba(0, 0, 0, .6); }
+/* riflesso speculare che scorre sul vetro */
+html.lg .panel .glint { position: absolute; inset: 0; z-index: 1; border-radius: inherit; pointer-events: none; overflow: hidden; }
+html.lg .panel .glint::before { content: ''; position: absolute; top: -60%; bottom: -60%; width: 38%; left: -60%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .08) 45%, rgba(255, 255, 255, .16) 50%, rgba(255, 255, 255, .08) 55%, transparent);
+  transform: rotate(18deg); animation: glint 7s ease-in-out infinite; }
+@keyframes glint { 0%, 55% { left: -60%; } 100% { left: 130%; } }
+.panel .glint { display: none; } html.lg .panel .glint { display: block; }
+
+/* separatore "01" fra la home e il NOS: segue la pagina */
+.sep.sep0 { position: fixed; top: 0; left: var(--pad); height: 100vh; height: 100svh; align-content: center; z-index: 1; }

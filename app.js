@@ -476,7 +476,7 @@ function setSection(code, tag) {
 const pre = { p: 0, target: 0 };
 async function loadScene() {
   try {
-    const mod = await import('./scene.js?v=20261214q');
+    const mod = await import('./scene.js?v=20261215a');
     Object.assign(mod.S, { mode: S.mode, assemble: ANIM ? 0 : 1, q: S.q });
     S = mod.S;
     scene = await mod.initScene($('#gl'), { reduced: RM, onProgress: f => { pre.target = f; } });
@@ -657,6 +657,11 @@ function setupMotion() {
   /* ---------- NEGOZIO: palco fisso, i 4 prodotti scorrono col dito/rotellina ---------- */
   const panels = $$('.panel'), n = panels.length;
   panels.forEach(p => { p._chars = splitChrome(p.querySelector('h3')); p._items = p.querySelectorAll('.pp'); p._words = p.querySelectorAll('h3 .word'); p._out = p.querySelectorAll('.pp > *'); });
+  /* liquid glass: la rifrazione la fa la scena 3D (scene.js, passo "glass") sotto ogni scheda; qui solo il riflesso che scorre */
+  if (document.documentElement.classList.contains('anim')) {
+    document.documentElement.classList.add('lg');
+    panels.forEach(p => { const g = document.createElement('i'); g.className = 'glint'; g.setAttribute('aria-hidden', 'true'); p.prepend(g); });
+  }
   // quattro schede affiancate: scorrono in orizzontale insieme ai modelli 3D (la posizione e' S.q, niente scambi a scatto)
   G.timeline({ scrollTrigger: { trigger: '#shopZone', start: 'top 85%', end: 'top 30%', scrub: .5 } })
     .from('.shop-head > *', { y: 30, opacity: 0, stagger: .1, duration: .4 }, 0)
@@ -672,6 +677,10 @@ function setupMotion() {
     $('#stage').appendChild(el);
     return el;
   });
+  const sep0 = document.createElement('div');
+  sep0.className = 'sep sep0'; sep0.setAttribute('aria-hidden', 'true');
+  sep0.innerHTML = `<span class="sep-n">01</span><span class="sep-l mono">// SEZ.B/01 — ${P[0].name}</span><i class="sep-line"><b></b></i>`;
+  $('#turboTip').before(sep0);
   const placeCards = q => {
     seps.forEach((el, k) => {
       const dd = k + .5 - q;
@@ -681,7 +690,9 @@ function setupMotion() {
     panels.forEach((p, i) => {
       const dd = i - q;
       p.style.transform = `translate3d(0,${(dd * 135).toFixed(3)}vh,0)`;
-      p.style.opacity = (1 - Math.min(1, Math.abs(dd) * 1.7)).toFixed(3);
+      const op = 1 - Math.min(1, Math.abs(dd) * 1.7);
+      p.style.opacity = op.toFixed(3);
+      p.style.visibility = op > .005 ? 'visible' : 'hidden';
     });
   };
   let prod = 0;
@@ -709,6 +720,12 @@ function setupMotion() {
   G.ticker.add(() => {
     S.q = -1 + qIn.progress + (n - 1) * shopST.progress + qOut.progress;
     placeCards(Math.max(0, Math.min(n - 1, S.q)));
+    {   // "01" a meta' strada fra la home e il NOS, scorre con la pagina
+      const dd = -.5 - S.q, op = document.body.classList.contains('cfg-on') ? 0 : Math.max(0, 1 - Math.abs(dd) * 1.9);
+      sep0.style.opacity = op.toFixed(3);
+      sep0.style.visibility = op > .005 ? 'visible' : 'hidden';
+      if (op > .005) sep0.style.transform = `translate3d(0,${(dd * 100 - 24).toFixed(3)}vh,0)`;   // un po' sopra: non tocca il titolo "Acquisti"
+    }
     // telemetrie olografiche: una per prodotto, ferme in alto a destra del loro prodotto e trascinate via con lui
     {
       const qc = Math.max(0, Math.min(n - 1, S.q)), off = S.q < 0 ? -S.q * 100 : S.q > n - 1 ? -(S.q - n + 1) * 75 : 0;

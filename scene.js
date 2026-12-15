@@ -16,7 +16,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { makeCar } from './car.js?v=20261214q';
+import { makeCar } from './car.js?v=20261215a';
 
 /* stato condiviso: app.js lo anima con GSAP */
 export const S = {
@@ -548,7 +548,73 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
         gl_FragColor = vec4(col, 1.);
       }`,
   });
+  // liquid glass delle schede prodotto: dentro il rettangolo arrotondato della scheda lo sfondo 3D viene rifratto
+  // come da una lastra spessa (bordo convesso che piega la luce verso l'interno), con aberrazione cromatica e
+  // una leggerissima smerigliatura. Fino a due schede insieme (durante il passaggio fra un prodotto e l'altro).
+  const glass = new ShaderPass({
+    uniforms: { tDiffuse: { value: null }, uRes: { value: new THREE.Vector2(1, 1) },
+      uRect: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uRad: { value: [30, 30] }, uOp: { value: [0, 0] } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: `
+      uniform sampler2D tDiffuse; uniform vec2 uRes; uniform vec4 uRect[2]; uniform float uRad[2]; uniform float uOp[2]; varying vec2 vUv;
+      float sdr(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
+      void main() {
+        vec3 base = texture2D(tDiffuse, vUv).rgb, col = base;
+        vec2 px = vUv * uRes;
+        for (int i = 0; i < 2; i++) {
+          float op = uOp[i];
+          if (op < .01) continue;
+          vec2 hb = uRect[i].zw * .5, c = uRect[i].xy + hb, p = px - c;
+          float r = uRad[i], d = sdr(p, hb, r);
+          if (d > 0.) continue;
+          vec2 n = normalize(vec2(sdr(p + vec2(1., 0.), hb, r) - sdr(p - vec2(1., 0.), hb, r), sdr(p + vec2(0., 1.), hb, r) - sdr(p - vec2(0., 1.), hb, r)) + 1e-6);
+          float B = min(64., min(hb.x, hb.y) * .3);
+          float t = clamp(1. + d / B, 0., 1.), m = t * t * (1.6 - .6 * t);
+          // spostamento verso l'interno sul bordo + lieve effetto lente su tutta la lastra
+          vec2 off = -n * m * 52. - p * .035;
+          vec3 acc = vec3(0.);
+          for (int k = 0; k < 6; k++) {
+            float a = float(k) * 1.0472 + .4;
+            vec2 j = vec2(cos(a), sin(a)) * 2.2;
+            acc.r += texture2D(tDiffuse, (px + off * 1.12 + j) / uRes).r;
+            acc.g += texture2D(tDiffuse, (px + off + j) / uRes).g;
+            acc.b += texture2D(tDiffuse, (px + off * .88 + j) / uRes).b;
+          }
+          vec3 g = acc / 6.;
+          float l = dot(g, vec3(.299, .587, .114));
+          g = mix(vec3(l), g, 1.35) * 1.06 + .012;                       // vetro: un po' piu' saturo e luminoso
+          g += vec3(.9, .95, 1.) * pow(t, 6.) * .10;                     // luce raccolta dal filo del bordo
+          // spessore del vetro: riflesso speculare sul bordo in alto a sinistra, piu' debole in basso a destra, ombra interna leggera
+          vec2 L = normalize(vec2(-.55, .83));
+          g += vec3(.85, .92, 1.) * (pow(max(dot(n, L), 0.), 2.) * .42 + pow(max(dot(n, -L), 0.), 2.) * .16) * pow(t, 2.5);
+          g *= 1. - t * t * .1;
+          float aa = clamp(-d, 0., 1.);
+          col = mix(col, g, op * aa);
+        }
+        gl_FragColor = vec4(col, 1.);
+      }`,
+  });
+  composer.addPass(glass);
   composer.addPass(grade);
+  let glassEls = null;
+  const glassRects = () => {
+    if (!glassEls) { glassEls = [...document.querySelectorAll('.panel')]; if (!glassEls.length) { glassEls = null; return; } }
+    const U = glass.uniforms, list = [];
+    const hid = document.body.classList.contains('cfg-on');
+    for (const el of glassEls) {
+      const o = hid ? 0 : parseFloat(el.style.opacity || '1');
+      if (o > .01) list.push([o, el]);
+    }
+    list.sort((a, b) => b[0] - a[0]);
+    for (let i = 0; i < 2; i++) {
+      const it = list[i];
+      if (!it) { U.uOp.value[i] = 0; continue; }
+      const r = it[1].getBoundingClientRect();
+      U.uRect.value[i].set(r.left, innerHeight - r.bottom, r.width, r.height);
+      U.uRad.value[i] = parseFloat(getComputedStyle(it[1]).borderTopLeftRadius) || 30;
+      U.uOp.value[i] = it[0];
+    }
+  };
 
   function resize() {
     const w = innerWidth, h = innerHeight;
@@ -556,6 +622,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     renderer.setSize(w, h, false); composer.setSize(w, h);
     bloom.resolution.set(w / 2, h / 2);
     grade.uniforms.uRes.value.set(w, h);
+    glass.uniforms.uRes.value.set(w, h);
   }
   addEventListener('resize', resize);
   resize();
@@ -601,6 +668,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   const timer = new THREE.Timer();
   let camLook = 0, glitch = 0, exS = 0;
   let time = 0, wSm = 0, qs = S.q, popT = 1, hidden = false, pops = 0, purges = 0, scrT = 0, ledT = 0;
+  let lastMode = -1; const HB = new THREE.Color(), HR = new THREE.Color('#ff2a1c');
   const accent = new THREE.Color(), glowC = new THREE.Color(), flameHot = new THREE.Color(), tmpC = new THREE.Color();
   document.addEventListener('visibilitychange', () => { hidden = document.hidden; if (!hidden) timer.update(); });
 
@@ -616,6 +684,8 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     // colori: blu <-> fuoco
     accent.copy(COL.blue).lerp(COL.red, S.mode);
     glowC.copy(COL.cyan).lerp(COL.amber, S.mode);
+    // ologrammi dello stesso colore dell'interfaccia (blu / rosso)
+    if (S.mode !== lastMode) { lastMode = S.mode; HB.set('#3d86ff'); logoU.uCol.value.copy(HB).lerp(HR, S.mode); prodU.uCol.value.copy(HB).lerp(HR, S.mode); car.tint && car.tint(S.mode); }
     rim.color.copy(accent); under.color.copy(accent);
     // con la Skyline in scena si spengono le luci dei prodotti (niente riflessi sui fanali)
     const off = 1 - clamp01(car.mix * 3);
@@ -775,6 +845,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     camera.lookAt(0, camLook, -2);
 
     bloom.strength = .3 + wSm * .1;
+    glassRects();
     composer.render(dt);
     adapt(dt);
   }
