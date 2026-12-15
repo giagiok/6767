@@ -34,6 +34,41 @@ on = a > .5
 blue = on & (b > .55) & (r < .45)
 white = on & (r > .8) & (g > .8) & (b > .8)
 grey = on & ~blue & ~white
+
+
+# pulizia: i pixel sfumati ai confini fra i colori creavano schegge sottili (strisce di 1-2 px) che nell'ologramma
+# si sovrapponevano agli altri strati. Apertura morfologica (erodi + dilata) e via i pezzetti piccoli.
+def shift_all(m, r):
+    p = np.pad(m, r)
+    return [p[r + dy:r + dy + m.shape[0], r + dx:r + dx + m.shape[1]] for dy in range(-r, r + 1) for dx in range(-r, r + 1)]
+
+
+def opening(m, r=1):
+    er = np.logical_and.reduce(shift_all(m, r))
+    return np.logical_or.reduce(shift_all(er, r)) & m
+
+
+def drop_small(m, minpx):
+    lab = np.zeros(m.shape, np.int32); out = np.zeros_like(m); cur = 0
+    ys, xs = np.nonzero(m)
+    for y0, x0 in zip(ys.tolist(), xs.tolist()):
+        if lab[y0, x0]:
+            continue
+        cur += 1; st = [(y0, x0)]; lab[y0, x0] = cur; pix = []
+        while st:
+            y, x = st.pop(); pix.append((y, x))
+            for yy, xx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
+                if 0 <= yy < m.shape[0] and 0 <= xx < m.shape[1] and m[yy, xx] and not lab[yy, xx]:
+                    lab[yy, xx] = cur; st.append((yy, xx))
+        if len(pix) >= minpx:
+            for y, x in pix:
+                out[y, x] = True
+    return out
+
+
+white = drop_small(opening(white, 1), 80)
+blue = drop_small(opening(blue, 1), 80)
+grey = drop_small(opening(grey & ~opening(white | blue, 0), 1), 80)
 print('PIXEL', h, w, 'bianco', int(white.sum()), 'grigio', int(grey.sum()), 'blu', int(blue.sum()))
 
 
@@ -83,7 +118,7 @@ def make_layer(name, mask, depth, z, col):
     cu = bpy.data.curves.new(name, 'CURVE')
     cu.dimensions = '2D'; cu.fill_mode = 'BOTH'
     cu.extrude = depth
-    cu.bevel_depth = depth * .25; cu.bevel_resolution = 2
+    cu.bevel_depth = 0      # niente smusso: allargava i bordi e gli strati vicini si compenetravano
     total = 0
     for lp in loops:
         # anello chiuso: lo divido nel punto piu' lontano dal primo e semplifico le due meta'

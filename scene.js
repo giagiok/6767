@@ -16,7 +16,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { makeCar } from './car.js?v=20261215a';
+import { makeCar } from './car.js?v=20261215b';
 
 /* stato condiviso: app.js lo anima con GSAP */
 export const S = {
@@ -236,7 +236,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   // la Skyline del configuratore si carica dopo l'intro
   const car = makeCar({ scene, camera, renderer, loader, floorY: FLOOR, small: small() });
   const files = ['nos', 'turbo', 'chip', 'logo'], prog = files.map(() => 0);
-  const load = (n, i) => loader.loadAsync(`models/${n}.glb`, e => { if (e.total) { prog[i] = e.loaded / e.total; onProgress(prog.reduce((a, b) => a + b) / files.length * .9); } });
+  const load = (n, i) => loader.loadAsync(`models/${n}.glb?v=20261215b`, e => { if (e.total) { prog[i] = e.loaded / e.total; onProgress(prog.reduce((a, b) => a + b) / files.length * .9); } });
   const [gN, gT, gC, gL] = await Promise.all(files.map(load));
 
   /* ---------- sfondo: nero morbido con fumo stratificato in profondita' ----------
@@ -415,7 +415,21 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
         gl_FragColor = vec4(col, clamp((.3 + fr * .75 + edge) * uK, 0., 1.));
       }`,
   });
-  gL.scene.traverse(o => { if (o.isMesh) { o.material = holoMat(o.name.includes('Blu') ? 1.35 : o.name.includes('Grigio') ? 1.1 : .8); o.renderOrder = 8; } });
+  // prima solo la profondita' (stesso vertex shader, spinta appena indietro): poi l'ologramma disegna solo la superficie davanti,
+  // senza le facce interne e posteriori che si sommavano (punti che sembravano compenetrarsi)
+  const logoDepth = new THREE.ShaderMaterial({
+    uniforms: logoU, colorWrite: false, depthWrite: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2,
+    vertexShader: `varying vec3 vN; varying vec3 vV; varying float vWY;
+      void main() { vec4 wp = modelMatrix * vec4(position, 1.); vWY = wp.y; vN = normalize(mat3(modelMatrix) * normal);
+        vV = normalize(cameraPosition - wp.xyz); gl_Position = projectionMatrix * viewMatrix * wp; }`,
+    fragmentShader: 'uniform float uTop; varying float vWY; void main() { if (vWY > uTop) discard; gl_FragColor = vec4(0.); }',
+  });
+  const logoMeshes = [];
+  gL.scene.traverse(o => { if (o.isMesh) logoMeshes.push(o); });
+  for (const o of logoMeshes) {
+    o.material = holoMat(o.name.includes('Blu') ? 1.35 : o.name.includes('Grigio') ? 1.1 : .8); o.renderOrder = 8;
+    const d = new THREE.Mesh(o.geometry, logoDepth); d.renderOrder = 7; o.add(d);
+  }
   const logo = holder(gL, 3.7);
   { const b = new THREE.Box3().setFromObject(gL.scene), sz = b.getSize(new THREE.Vector3()); logo.userData.sz = sz; }
   const byName = (g, n) => g.scene.getObjectByName(n);

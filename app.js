@@ -476,7 +476,7 @@ function setSection(code, tag) {
 const pre = { p: 0, target: 0 };
 async function loadScene() {
   try {
-    const mod = await import('./scene.js?v=20261215a');
+    const mod = await import('./scene.js?v=20261215b');
     Object.assign(mod.S, { mode: S.mode, assemble: ANIM ? 0 : 1, q: S.q });
     S = mod.S;
     scene = await mod.initScene($('#gl'), { reduced: RM, onProgress: f => { pre.target = f; } });
@@ -569,15 +569,25 @@ async function boot() {
   }
 }
 
+/* Racers: passando sopra (o toccando) si accendono gli abbaglianti di quel pilota */
+$$('.rc').forEach(el => {
+  const on = v => { el.classList.toggle('on', v); if (v) $$('.rc').forEach(o => o !== el && o.classList.remove('on')); };
+  el.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') on(true); });
+  el.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') on(false); });
+  el.addEventListener('click', () => on(!el.classList.contains('on')));
+  el.addEventListener('focus', () => on(true));
+  el.addEventListener('blur', () => on(false));
+});
+
 function setupStatic() {
   S.q = -1;
   const io = new IntersectionObserver(es => es.forEach(e => {
     if (!e.isIntersecting) return;
     if (e.target.id === 'heroZone') S.q = -1;
-    else if (e.target.id === 'crewZone') S.q = 4;
+    else if (e.target.id === 'crewZone' || e.target.id === 'racersZone') S.q = 4;
     else if (e.target.classList.contains('panel')) S.q = +e.target.dataset.i;
   }), { rootMargin: '-45% 0px -45% 0px' });
-  ['#heroZone', '#crewZone'].forEach(s => io.observe($(s)));
+  ['#heroZone', '#racersZone', '#crewZone'].forEach(s => io.observe($(s)));
   $$('.panel').forEach(p => { p.inert = false; io.observe(p); });
 }
 
@@ -716,12 +726,13 @@ function setupMotion() {
 
   /* posizione nella storia per la scena 3D: -1 hero, 0..3 prodotti, 4 crew */
   const qIn = ScrollTrigger.create({ trigger: '#shopZone', start: 'top bottom', end: 'top top' });
-  const qOut = ScrollTrigger.create({ trigger: '#crewZone', start: 'top bottom', end: 'top 25%' });
+  const qOut = ScrollTrigger.create({ trigger: '#racersZone', start: 'top bottom', end: 'top 25%' });
+  const inRacers = ScrollTrigger.create({ trigger: '#racersZone', start: 'top 50%', end: 'bottom 50%' });
   G.ticker.add(() => {
     S.q = -1 + qIn.progress + (n - 1) * shopST.progress + qOut.progress;
     placeCards(Math.max(0, Math.min(n - 1, S.q)));
     {   // "01" a meta' strada fra la home e il NOS, scorre con la pagina
-      const dd = -.5 - S.q, op = document.body.classList.contains('cfg-on') ? 0 : Math.max(0, 1 - Math.abs(dd) * 1.9);
+      const dd = -.5 - S.q, op = document.body.classList.contains('cfg-on') || S.q < -.92 ? 0 : Math.max(0, 1 - Math.abs(dd) * 2.4);   // nella home non si vede: compare solo scorrendo
       sep0.style.opacity = op.toFixed(3);
       sep0.style.visibility = op > .005 ? 'visible' : 'hidden';
       if (op > .005) sep0.style.transform = `translate3d(0,${(dd * 100 - 24).toFixed(3)}vh,0)`;   // un po' sopra: non tocca il titolo "Acquisti"
@@ -755,7 +766,8 @@ function setupMotion() {
     S.page = Math.min(1, Math.max(0, scrollY / Math.max(1, ScrollTrigger.maxScroll(window))));   // l'officina scorre con la pagina
     if (S.q < -.5) setSection('SEZ.A/00', 'Performance division');
     else if (S.q < 3.5) { const i = Math.max(0, Math.min(3, Math.round(S.q))); setSection(`SEZ.B/${pad2(i + 1)}`, P[i].name); }
-    else setSection('SEZ.C/05', 'Reclutamento');
+    else if (inRacers.isActive) setSection('SEZ.C/05', 'Racers');
+    else setSection('SEZ.D/06', 'Reclutamento');
   });
 
   /* ---------- testi "kicker" che si decodificano quando entrano ---------- */
@@ -763,6 +775,13 @@ function setupMotion() {
     el.dataset.text = el.textContent;
     ScrollTrigger.create({ trigger: el, start: 'top 90%', onEnter: () => scramble(el, null, 1.1), onEnterBack: () => scramble(el, null, .8) });
   });
+
+  /* ---------- RACERS ---------- */
+  const rt = splitChrome($('.rc-t'));
+  G.from(rt, { yPercent: 120, rotateX: -100, opacity: 0, filter: 'blur(8px)', stagger: .04, ease: 'power3.out', scrollTrigger: { trigger: '#racers', start: 'top 80%', end: 'top 25%', scrub: 1 } });
+  G.from('.rc-sub, .rc', { y: 60, opacity: 0, stagger: .1, duration: 1.2, ease: 'expo.out', scrollTrigger: { trigger: '.rc-row', start: 'top 85%' } });
+  // i fari si accendono quando la sezione entra (prima spenti)
+  ScrollTrigger.create({ trigger: '#racers', start: 'top 45%', onEnter: () => $('#racers').classList.add('lit'), onLeaveBack: () => $('#racers').classList.remove('lit') });
 
   /* ---------- CREW ---------- */
   const ct = splitChrome($('.crew-t'));
