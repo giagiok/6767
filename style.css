@@ -682,7 +682,7 @@ html.lg .panel .glint::before { content: ''; position: absolute; top: -60%; bott
 .sep.sep0 { position: fixed; top: 0; left: var(--pad); height: 100vh; height: 100svh; align-content: center; z-index: 1; }
 
 /* ===== "Unisciti all'Agenzia": piu' grande e fermo (niente animazioni sul titolo) ===== */
-.crew-t { width: max-content; max-width: calc(100vw - 2 * var(--pad)); font-size: clamp(2.8rem, 7.4vw, 7.4rem); line-height: .95; margin-bottom: 1.4rem; }
+.crew-t { width: max-content; max-width: calc(100vw - 2 * var(--pad)); font-size: clamp(2.4rem, 6vw, 6rem); line-height: .95; margin-bottom: 1.4rem; }
 body.glitch .crew > .crew-t { animation: none; }
 
 /* ===== configuratore Antilag in "liquid glass" (come le schede prodotto) ===== */
