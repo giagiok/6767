@@ -16,7 +16,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { makeCar } from './car.js?v=20261216a';
+import { makeCar } from './car.js?v=20261216b';
 
 /* stato condiviso: app.js lo anima con GSAP */
 export const S = {
@@ -236,7 +236,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   // la Skyline del configuratore si carica dopo l'intro
   const car = makeCar({ scene, camera, renderer, loader, floorY: FLOOR, small: small() });
   const files = ['nos', 'turbo', 'chip', 'logo'], prog = files.map(() => 0);
-  const load = (n, i) => loader.loadAsync(`models/${n}.glb?v=20261216a`, e => { if (e.total) { prog[i] = e.loaded / e.total; onProgress(prog.reduce((a, b) => a + b) / files.length * .9); } });
+  const load = (n, i) => loader.loadAsync(`models/${n}.glb?v=20261216b`, e => { if (e.total) { prog[i] = e.loaded / e.total; onProgress(prog.reduce((a, b) => a + b) / files.length * .9); } });
   const [gN, gT, gC, gL] = await Promise.all(files.map(load));
 
   /* ---------- sfondo: nero morbido con fumo stratificato in profondita' ----------
