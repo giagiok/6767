@@ -680,34 +680,3 @@ html.lg .panel .glint::before { content: ''; position: absolute; top: -60%; bott
 
 /* separatore "01" fra la home e il NOS: segue la pagina */
 .sep.sep0 { position: fixed; top: 0; left: var(--pad); height: 100vh; height: 100svh; align-content: center; z-index: 1; }
-
-/* ===================== RACERS: mezzo busto in controluce, fumo e abbaglianti della R34 (sfondo in WebGL) ===================== */
-.racers { position: relative; isolation: isolate; overflow: hidden; height: 100vh; height: 100svh; min-height: 680px; background: var(--bg); }
-.rc-gl { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; display: block; }
-.rc-t { position: absolute; z-index: 5; left: var(--pad); top: clamp(4.5rem, 9vh, 6.5rem); margin: 0; font: italic 900 expanded clamp(3rem, 7.6vw, 7rem)/.95 var(--big); letter-spacing: -.02em; text-transform: uppercase; }
-.rc-row { position: absolute; z-index: 2; left: 50%; top: 0; bottom: 0; width: min(1500px, 84vw); translate: -50% 0; margin: 0; padding: 0; list-style: none;
-  display: grid; grid-template-columns: repeat(4, 1fr); will-change: transform; }
-.rc { position: relative; height: 100%; cursor: pointer; outline: none; }
-/* sagoma intera ma alta quanto la sezione: le gambe finiscono nel buio (mezzo busto) */
-.rc-fig { position: absolute; inset: 0; pointer-events: none; }
-.rc-fig img { position: absolute; left: 50%; top: 23%; height: 98%; width: auto; max-width: none; translate: -50% 0; transform-origin: 50% 30%;
-  filter: brightness(0) drop-shadow(0 0 1px rgba(205, 218, 245, .28)); transition: filter .6s var(--ease), transform .8s var(--ease); }
-/* abbaglianti accesi: bordo controluce piu' marcato */
-.rc.on .rc-fig img { filter: brightness(0) drop-shadow(0 0 1.2px rgba(240, 245, 255, .95)) drop-shadow(0 0 7px rgba(205, 220, 255, .35)); transform: scale(1.012); }
-/* pavimento buio davanti alle gambe, che sfuma nel colore del sito */
-.rc-floor { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; height: 40%; pointer-events: none;
-  background: linear-gradient(180deg, rgba(5, 6, 9, 0) 0%, rgba(5, 6, 9, .55) 14%, rgba(5, 6, 9, .93) 34%, rgba(6, 7, 10, .97) 62%, var(--bg) 100%); }
-.rc-caps { position: absolute; z-index: 4; left: 50%; top: 79%; width: min(1500px, 84vw); translate: -50% 0; display: grid; grid-template-columns: repeat(4, 1fr); pointer-events: none; will-change: transform; }
-.rc-cap { text-align: center; }
-.rc-n { margin: 0 0 .7rem; font-size: .66rem; font-weight: 600; letter-spacing: .3em; color: var(--acc2); }
-.rc-name { position: relative; display: inline-block; margin: 0; padding-bottom: .6rem; font: 500 clamp(1rem, 1.35vw, 1.35rem)/1 var(--mono); letter-spacing: .2em; text-transform: uppercase; color: #a3a9b6; transition: color .35s; }
-.rc-name::after { content: ''; position: absolute; left: -12%; right: -12%; bottom: 0; height: 1px; transform: scaleX(0);
-  background: linear-gradient(90deg, transparent, var(--acc2), transparent); transition: transform .45s var(--ease); }
-.rc-cap.on .rc-name { color: #fff; }
-.rc-cap.on .rc-name::after { transform: scaleX(1); }
-.rc-hint { position: absolute; z-index: 4; left: 0; right: 0; bottom: 6%; margin: 0; text-align: center; font-size: .6rem; letter-spacing: .32em; text-transform: uppercase; color: rgba(160, 168, 185, .4); }
-@media (max-width: 760px) {
-  .rc-row, .rc-caps { width: 100vw; }
-  .rc-fig img { top: 30%; height: 70%; }
-  .rc-name { font-size: .78rem; letter-spacing: .12em; }
-}

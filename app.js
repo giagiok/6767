@@ -476,7 +476,7 @@ function setSection(code, tag) {
 const pre = { p: 0, target: 0 };
 async function loadScene() {
   try {
-    const mod = await import('./scene.js?v=20261215d');
+    const mod = await import('./scene.js?v=20261215e');
     Object.assign(mod.S, { mode: S.mode, assemble: ANIM ? 0 : 1, q: S.q });
     S = mod.S;
     scene = await mod.initScene($('#gl'), { reduced: RM, onProgress: f => { pre.target = f; } });
@@ -569,109 +569,15 @@ async function boot() {
   }
 }
 
-/* =========================================================
-   RACERS: fumo e abbaglianti della R34 dietro ogni pilota (WebGL), passando sopra si accendono
-   ========================================================= */
-(function racers() {
-  const sec = $('#racers'), cv = $('.rc-gl'), rcs = $$('.rc'), caps = $$('.rc-cap');
-  if (!sec || !cv) return;
-  const lamp = rcs.map(() => ({ v: .24, on: false, t0: 0 }));
-  const setOn = (i, v) => {
-    rcs.forEach((el, j) => { const o = j === i && v; el.classList.toggle('on', o); caps[j] && caps[j].classList.toggle('on', o); if (o !== lamp[j].on) { lamp[j].on = o; lamp[j].t0 = performance.now(); } });
-  };
-  rcs.forEach((el, i) => {
-    el.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') setOn(i, true); });
-    el.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') setOn(i, false); });
-    el.addEventListener('click', () => setOn(i, !lamp[i].on));
-    el.addEventListener('focus', () => setOn(i, true));
-    el.addEventListener('blur', () => setOn(i, false));
-  });
-  const gl = cv.getContext('webgl', { antialias: false, alpha: false, premultipliedAlpha: false });
-  if (!gl) { sec.style.background = '#07080b'; return; }
-  const VS = 'attribute vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }';
-  const FS = `precision highp float;
-  uniform vec2 uRes; uniform float uTime; uniform float uFade; uniform vec3 uL[8]; uniform vec3 uBg;
-  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-  float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
-    return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), f.x), f.y); }
-  float fbm(vec2 p) { float v = 0., a = .5; for (int i = 0; i < 6; i++) { v += a * noise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= .5; } return v; }
-  void main() {
-    vec2 fc = gl_FragCoord.xy, uv = fc / uRes;
-    vec2 p = vec2(uv.x * uRes.x / uRes.y, uv.y);
-    float t = uTime * .035;
-    // fumo: nuvole lente con deformazione (domain warping), piu' dense in alto e a mezz'altezza
-    vec2 q = vec2(fbm(p * 1.5 + vec2(t, 0.)), fbm(p * 1.5 + vec2(-t * .8, 4.3)));
-    float den = fbm(p * 2.1 + q * 1.6 + vec2(t * 1.4, t * .25));
-    den = smoothstep(.28, .95, den);
-    den *= .45 + .85 * smoothstep(.15, .55, uv.y);
-    den *= .55 + .45 * uFade;
-    vec3 col = vec3(.014, .016, .021) + vec3(.2, .21, .24) * den * .5;
-    for (int k = 0; k < 8; k++) {
-      vec2 d = (fc - uL[k].xy) / uRes.y; float r = length(d), I = uL[k].z * uFade;
-      // luce che si diffonde nel fumo (volumetrica) + disco del faro con alone e una lieve striscia orizzontale
-      float glow = I * (.75 * exp(-r * 9.) + .34 * exp(-r * 3.) + .08 * exp(-r * 1.1));
-      float scat = glow * (.32 + den * 1.7);
-      float rad = .016;
-      float core = smoothstep(rad, rad * .7, r);
-      float halo = exp(-r * r * 6000.) * .8 + exp(-r * 32.) * .3 + smoothstep(rad * 1.5, rad * 1.15, r) * smoothstep(rad * .95, rad * 1.15, r) * .5;
-      float streak = exp(-abs(d.y) * 300.) * exp(-abs(d.x) * 6.5) * .22;
-      col += vec3(.84, .9, 1.) * (scat + core * (.9 + I * 1.2) * uFade + (halo + streak) * I);
-    }
-    col = 1. - exp(-col * 1.3);
-    col *= mix(.35, 1., smoothstep(0., .45, uv.y));              // buio verso terra
-    col = mix(uBg, col, smoothstep(1., .78, uv.y));               // in alto sfuma nel colore del sito
-    col += (hash(fc + fract(uTime) * 61.) - .5) * .012;           // grana
-    gl_FragColor = vec4(col, 1.);
-  }`;
-  const sh = (type, src) => { const o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) console.warn(gl.getShaderInfoLog(o)); return o; };
-  const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr); gl.useProgram(pr);
-  const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  const ap = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(ap); gl.vertexAttribPointer(ap, 2, gl.FLOAT, false, 0, 0);
-  const U = n => gl.getUniformLocation(pr, n);
-  const uRes = U('uRes'), uTime = U('uTime'), uFade = U('uFade'), uL = U('uL'), uBg = U('uBg');
-  gl.uniform3f(uBg, 34 / 255, 37 / 255, 49 / 255);
-  let k = 1, W = 1, H = 1, pos = [];
-  const resize = () => {
-    k = Math.min(devicePixelRatio || 1, 1.5);
-    W = Math.max(1, Math.round(sec.clientWidth * k)); H = Math.max(1, Math.round(sec.clientHeight * k));
-    cv.width = W; cv.height = H; gl.viewport(0, 0, W, H); gl.uniform2f(uRes, W, H);
-    // fari: due per pilota (destro e sinistro della R34), all'altezza dei fianchi, in parte dietro la sagoma
-    const sr = sec.getBoundingClientRect();
-    pos = rcs.map(el => { const r = el.getBoundingClientRect(); const cx = r.left - sr.left + r.width / 2, sp = r.width * .36;
-      return [cx - sp, cx + sp].map(x => [x * k, (sr.height * (1 - .625)) * k]); });
-  };
-  addEventListener('resize', resize); resize();
-  const arr = new Float32Array(24), row = $('.rc-row'), capRow = $('.rc-caps');
-  let vis = false, raf = 0, fadeS = 0;
-  const flash = dt => (dt < .07 || (dt > .16 && dt < .23)) ? 2.8 : dt < .3 ? .5 : 2.2;    // doppio lampeggio, poi abbaglianti fissi
-  const frame = now => {
-    raf = vis ? requestAnimationFrame(frame) : 0;
-    const r = sec.getBoundingClientRect(), vh = innerHeight;
-    // continuita' con le sezioni vicine: entrando fumo e luci crescono e le sagome salgono, uscendo si spengono
-    const enter = Math.min(1, Math.max(0, (vh - r.top) / vh)), exit = Math.min(1, Math.max(0, r.bottom / vh));
-    const fade = Math.pow(Math.min(enter, exit * 1.15), 1.4);
-    fadeS += (fade - fadeS) * .18;
-    if (ANIM) { const tf = `translate3d(0,${((1 - enter) * 14 - (1 - Math.min(1, exit)) * 6).toFixed(2)}vh,0)`, op = Math.min(1, enter * 1.6).toFixed(3); row.style.transform = capRow.style.transform = tf; row.style.opacity = capRow.style.opacity = op; }
-    lamp.forEach((l, i) => {
-      const dt = (now - l.t0) / 1000, want = l.on ? flash(dt) : .24;
-      l.v += (want - l.v) * (l.on && dt < .3 ? .6 : .09);
-      pos[i].forEach((pp, j) => { arr.set([pp[0], pp[1], l.v], (i * 2 + j) * 3); });
-    });
-    gl.uniform3fv(uL, arr); gl.uniform1f(uTime, now / 1000); gl.uniform1f(uFade, ANIM ? fadeS : 1);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-  };
-  new IntersectionObserver(es => { vis = es[0].isIntersecting; if (vis && !raf) { resize(); raf = requestAnimationFrame(frame); } }, { rootMargin: '10% 0px' }).observe(sec);
-})();
-
 function setupStatic() {
   S.q = -1;
   const io = new IntersectionObserver(es => es.forEach(e => {
     if (!e.isIntersecting) return;
     if (e.target.id === 'heroZone') S.q = -1;
-    else if (e.target.id === 'crewZone' || e.target.id === 'racersZone') S.q = 4;
+    else if (e.target.id === 'crewZone') S.q = 4;
     else if (e.target.classList.contains('panel')) S.q = +e.target.dataset.i;
   }), { rootMargin: '-45% 0px -45% 0px' });
-  ['#heroZone', '#racersZone', '#crewZone'].forEach(s => io.observe($(s)));
+  ['#heroZone', '#crewZone'].forEach(s => io.observe($(s)));
   $$('.panel').forEach(p => { p.inert = false; io.observe(p); });
 }
 
@@ -810,8 +716,7 @@ function setupMotion() {
 
   /* posizione nella storia per la scena 3D: -1 hero, 0..3 prodotti, 4 crew */
   const qIn = ScrollTrigger.create({ trigger: '#shopZone', start: 'top bottom', end: 'top top' });
-  const qOut = ScrollTrigger.create({ trigger: '#racersZone', start: 'top bottom', end: 'top 25%' });
-  const inRacers = ScrollTrigger.create({ trigger: '#racersZone', start: 'top 50%', end: 'bottom 50%' });
+  const qOut = ScrollTrigger.create({ trigger: '#crewZone', start: 'top bottom', end: 'top 25%' });
   G.ticker.add(() => {
     S.q = -1 + qIn.progress + (n - 1) * shopST.progress + qOut.progress;
     placeCards(Math.max(0, Math.min(n - 1, S.q)));
@@ -850,8 +755,7 @@ function setupMotion() {
     S.page = Math.min(1, Math.max(0, scrollY / Math.max(1, ScrollTrigger.maxScroll(window))));   // l'officina scorre con la pagina
     if (S.q < -.5) setSection('SEZ.A/00', 'Performance division');
     else if (S.q < 3.5) { const i = Math.max(0, Math.min(3, Math.round(S.q))); setSection(`SEZ.B/${pad2(i + 1)}`, P[i].name); }
-    else if (inRacers.isActive) setSection('SEZ.C/05', 'Racers');
-    else setSection('SEZ.D/06', 'Reclutamento');
+    else setSection('SEZ.C/05', 'Reclutamento');
   });
 
   /* ---------- testi "kicker" che si decodificano quando entrano ---------- */
@@ -859,10 +763,6 @@ function setupMotion() {
     el.dataset.text = el.textContent;
     ScrollTrigger.create({ trigger: el, start: 'top 90%', onEnter: () => scramble(el, null, 1.1), onEnterBack: () => scramble(el, null, .8) });
   });
-
-  /* ---------- RACERS ---------- */
-  const rt = splitChrome($('.rc-t'));
-  G.from(rt, { yPercent: 120, rotateX: -100, opacity: 0, filter: 'blur(8px)', stagger: .04, ease: 'power3.out', scrollTrigger: { trigger: '#racers', start: 'top 85%', end: 'top 15%', scrub: 1 } });
 
   /* ---------- CREW ---------- */
   const ct = splitChrome($('.crew-t'));
