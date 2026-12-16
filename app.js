@@ -476,7 +476,7 @@ function setSection(code, tag) {
 const pre = { p: 0, target: 0 };
 async function loadScene() {
   try {
-    const mod = await import('./scene.js?v=20261216c');
+    const mod = await import('./scene.js?v=20261217a');
     Object.assign(mod.S, { mode: S.mode, assemble: ANIM ? 0 : 1, q: S.q });
     S = mod.S;
     scene = await mod.initScene($('#gl'), { reduced: RM, onProgress: f => { pre.target = f; } });
@@ -738,7 +738,7 @@ function setupMotion() {
         if (vis > .01) el.style.translate = `0 ${(dd * 135 + off).toFixed(3)}vh`;
         if (a && i === 0) {
           const w = el.offsetWidth, h = el.offsetHeight;
-          const x = Math.min(innerWidth - w - 18, Math.max(18, a.x)), y = Math.min(innerHeight - h - 18, Math.max(76, a.y - h));
+          const x = Math.max(18, Math.min(innerWidth - w - 18, a.x) - innerWidth * .045), y = Math.min(innerHeight - h - 18, Math.max(76, a.y - h));   // un po' piu' a sinistra del prodotto
           if (Math.abs(x - teleX) > .5 || Math.abs(y - teleY) > .5) { teleX = x; teleY = y; teles.forEach(t => { t.style.left = x + 'px'; t.style.top = y + 'px'; }); }
         }
       });
@@ -764,7 +764,8 @@ function setupMotion() {
     ScrollTrigger.create({ trigger: el, start: 'top 90%', onEnter: () => scramble(el, null, 1.1), onEnterBack: () => scramble(el, null, .8) });
   });
 
-  /* ---------- CREW (il titolo resta fermo: nessuna animazione) ---------- */
+  /* ---------- CREW: titolo cromato lettera per lettera come gli altri, ma fermo (nessuna animazione) ---------- */
+  splitChrome($('.crew-t'));
   G.from('.crew-p, .roles, .role-d, .apply > *', { y: 40, opacity: 0, stagger: .06, duration: 1, ease: 'expo.out', scrollTrigger: { trigger: '.crew-p', start: 'top 85%' } });
 
   ScrollTrigger.refresh();

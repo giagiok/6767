@@ -126,11 +126,14 @@ for (cx, cy, sx, sy) in ((1.0, Y0 + .04, 1.1, .06), (X0 + .04, 8.5, .06, 1.1)):
     box('Frame', (cx, cy, 2.26), (sx + .16 if sx > .5 else .08, sy + .16 if sy > .5 else .08, .1))
 # insegna al neon dell'Agenzia sulla parete di fondo
 # targa per il logo dell'Agenzia (il logo luminoso lo applica il sito, dal PNG ufficiale)
-# schermo largo 6.2 x 2.5 m fra il banco (sotto) e la trave (sopra, z 4.5): centro Y -7.8, Z 3.15
-box('Frame', (X0 + .03, -7.8, 3.15), (.06, 6.36, 2.66))             # cornice
-box('Fixture', (X0 + .065, -7.8, 3.15), (.02, 6.2, 2.5))             # fondo scuro dello schermo
-box('Neon', (X0 + .08, -7.8, 1.86), (.012, 6.2, .025))              # filo luminoso sotto
-box('Neon', (X0 + .08, -7.8, 4.44), (.012, 6.2, .025))              # e sopra lo schermo
+# schermo LED col logo: fra l'angolo (Y0) e il pilastro a Y -6, sopra il banco dei trofei e sotto la trave (z 4.5)
+SY, SW, SH, SZ = -9.0, 4.8, 2.3, 3.15
+box('Frame', (X0 + .06, SY, SZ), (.12, SW + .24, SH + .24))          # cornice spessa
+box('ScreenBg', (X0 + .125, SY, SZ), (.01, SW, SH))                  # pannello LED (il logo lo applica il sito)
+for k in (-1.6, 0, 1.6):                                             # staffe a muro
+    box('Fixture', (X0 + .02, SY + k, SZ + SH / 2 + .2), (.04, .08, .3))
+box('Neon', (X0 + .135, SY, SZ - SH / 2 - .16), (.012, SW + .2, .025))
+box('Neon', (X0 + .135, SY, SZ + SH / 2 + .16), (.012, SW + .2, .025))
 
 # ---------------------------------------------------------------- soffitto: travi, condotte, plafoniere a tubo
 for y in (-8.0, -2.0, 4.0, 10.0):
@@ -157,19 +160,37 @@ for x in (-7.5, -2.5, 2.5):
     tube(x, 1.0, 3.2, 'Purple')
 tube(-7.5, 7.0, 3.2, 'Blue')
 
-# ---------------------------------------------------------------- ponte sollevatore a due colonne
-for s in (1, -1):
-    y = s * 2.95
-    box('LiftBlue', (-1.1, y, 1.95), (.42, .5, 3.9))                 # colonna
-    box('LiftBlue', (-1.1, y, .03), (.9, .9, .06))                    # piastra a terra
-    box('Steel', (-1.1, y - s * .27, 1.95), (.12, .04, 3.7))          # guida
-    box('LiftBlue', (-1.1, y - s * .4, .35), (.3, .3, .5))            # carrello
-    for a in (1, -1):                                                 # bracci ripiegati lungo la colonna, fuori dall'ingombro dell'auto (|y| < 1.4)
-        box('LiftBlue', (-1.1 + a * .85, y - s * .5, .14), (1.6, .12, .1), rz=-a * s * .1)
-        cyl('Rubber', (-1.1 + a * 1.6, y - s * .58, .22), .1, .1, 12)
-    box('Sticker', (-1.1 + .215, y, 2.6), (.01, .22, .22))
-    box('Sticker', (-1.1 + .215, y, 2.3), (.01, .16, .16))
-cyl('Rubber', (-1.1, 0, .03), .04, 4.4, 8, rx=math.pi / 2)            # tubo idraulico a terra
+# ---------------------------------------------------------------- ponte sollevatore a due colonne (a portale)
+LX = -1.1
+for s_ in (1, -1):
+    y = s_ * 2.95
+    box('Steel', (LX, y, .015), (1.0, .9, .03))                                  # piastra a terra
+    for bx_ in (-.36, .36):
+        for by_ in (-.32, .32):
+            cyl('Steel', (LX + bx_, y + by_, .04), .03, .03, 6)                  # tasselli
+    box('LiftBlue', (LX - .21, y, 2.0), (.06, .52, 3.96))                         # colonna a C: fianchi e schiena
+    box('LiftBlue', (LX + .21, y, 2.0), (.06, .52, 3.96))
+    box('LiftBlue', (LX, y + s_ * .23, 2.0), (.48, .06, 3.96))
+    box('Steel', (LX, y + s_ * .17, 2.0), (.1, .02, 3.8))                        # cremagliera di sicurezza
+    box('LiftBlue', (LX, y, 4.02), (.6, .62, .08))                               # cappello
+    for k in range(6):                                                           # fascia giallo/nera alla base
+        box('Yellow' if k % 2 == 0 else 'Rubber', (LX, y, .1 + k * .12), (.5, .55, .12))
+    box('LiftBlue', (LX, y - s_ * .32, .62), (.38, .22, .95))                    # carrello
+    for a_ in (1, -1):                                                           # bracci telescopici ripiegati
+        box('LiftBlue', (LX + a_ * .55, y - s_ * .5, .2), (1.0, .15, .11))
+        box('Steel', (LX + a_ * 1.18, y - s_ * .5, .2), (.5, .1, .07))
+        cyl('Rubber', (LX + a_ * 1.42, y - s_ * .5, .28), .095, .08, 16)
+        cyl('Steel', (LX + a_ * 1.42, y - s_ * .5, .235), .05, .04, 10)
+    box('Sticker', (LX + .245, y, 2.6), (.01, .3, .22))
+    box('Sticker', (LX + .245, y, 2.25), (.01, .16, .16))
+box('LiftBlue', (LX, 0, 4.12), (.32, 6.5, .24))                                  # trave superiore
+box('Steel', (LX + .17, 0, 4.12), (.02, 6.2, .06))
+box('Fixture', (LX, 0, 3.98), (.12, 5.6, .04))                                   # passacavi
+# centralina idraulica sul fianco della colonna (motore + serbatoio) e tubo che sale alla trave
+box('Engine', (LX - .42, 3.05, 1.45), (.3, .34, .55))
+cyl('Steel', (LX - .42, 3.05, 1.88), .11, .32, 14)
+box('Red', (LX - .42, 3.25, 1.2), (.02, .1, .1))                                 # pulsante
+cyl('Rubber', (LX - .3, 3.2, 2.85), .022, 2.3, 6)
 
 # ---------------------------------------------------------------- carrello attrezzi a cassetti
 def cart(c, rz):
@@ -233,8 +254,19 @@ for i in range(4):
 cyl('Engine', (gx + .45, gy - .05, .7), .2, .1, 14, ry=math.pi / 2, rz=.4)
 
 # ---------------------------------------------------------------- scatoloni, secchio, banco con trofei, scaffali
-for (cx, cy, cz, s) in ((-6.8, 8.6, .3, .6), (-6.2, 8.9, .3, .6), (-6.5, 8.7, .85, .5), (-7.4, 7.9, .25, .5)):
-    box('Cardboard', (cx, cy, cz), (s, s * .8, s * .9), rz=cx * .3)
+def carton(c, sz, rz=0.):
+    x, y, z = c; sx, sy, sh = sz
+    def P(dx, dy, zz): return (x + dx * math.cos(rz) - dy * math.sin(rz), y + dx * math.sin(rz) + dy * math.cos(rz), zz)
+    box('Cardboard', (x, y, z), (sx, sy, sh), rz=rz)
+    box('Tape', P(0, 0, z + sh / 2 + .002), (sx + .004, .07, .004), rz=rz)               # nastro sul coperchio
+    for sd in (1, -1):
+        box('Tape', P(sd * (sx / 2 + .002), 0, z + sh / 2 - .08), (.004, .07, .16), rz=rz)
+    box('Label', P(0, -(sy / 2 + .003), z + sh * .1), (sx * .4, .004, sh * .28), rz=rz)  # etichetta di spedizione
+    box('Cardboard', P(0, 0, z + sh / 2 - .012), (sx * .98, sy * .98, .02), rz=rz)      # bordo del coperchio
+
+
+for (cx, cy, cz, s) in ((-6.8, 8.6, .27, .6), (-6.15, 8.95, .27, .6), (-6.5, 8.75, .76, .5), (-7.45, 7.9, .22, .5), (-5.9, 7.9, .2, .45)):
+    carton((cx, cy, cz), (s, s * .8, s * .9), rz=cx * .3)
 cyl('Steel', (-5.6, 9.4, .22), .2, .44, 14, r2=.24)
 # banco da lavoro con cassettiera e trofei sulla mensola
 box('Shelf', (X0 + .55, -7.6, .95), (1.0, 3.2, .08))
@@ -281,7 +313,8 @@ def rack(x, y, rz, length=3.0, h=3.2):
         box('Shelf', (x, y, z), (length, .65, .04), rz=rz)
         for i in range(4):
             u = -length / 2 + .45 + i * .72
-            box('Cardboard' if (i + int(z)) % 2 else 'Engine', (x + u * math.cos(rz), y + u * math.sin(rz), z + .2), (.5, .45, .36), rz=rz)
+            if (i + int(z)) % 2: carton((x + u * math.cos(rz), y + u * math.sin(rz), z + .2), (.5, .45, .36), rz=rz)
+            else: box('Engine', (x + u * math.cos(rz), y + u * math.sin(rz), z + .2), (.46, .42, .34), rz=rz)
 
 
 rack(X0 + .5, 3.5, math.pi / 2)
@@ -352,13 +385,44 @@ for i in range(8):
     for j in range(3):
         box('Steel' if (i + j) % 2 else 'Rubber', (.3 + i * .2, Y0 + .03, 3.1 + j * .2), (.2, .01, .2))
 
+# ---------------------------------------------------------------- struttura
+for y in (-6.0, 0.0, 6.0):                                   # pilastri sul muro di fondo: base in acciaio e fascia di sicurezza
+    box('Steel', (X0 + .27, y, .06), (.56, .66, .12))
+    for k in range(5): box('Yellow' if k % 2 == 0 else 'Rubber', (X0 + .26, y, .2 + k * .12), (.53, .63, .12))
+for x in (-8.0, -2.0, 4.0):
+    box('Steel', (x, Y0 + .27, .06), (.66, .56, .12))
+    for k in range(5): box('Yellow' if k % 2 == 0 else 'Rubber', (x, Y0 + .26, .2 + k * .12), (.63, .53, .12))
+# nervature verticali sulla parte alta delle pareti (lamiera grecata), saltando finestre e schermo
+def ribs(axis, pos, a0, a1, skip):
+    u = a0 + .3
+    while u < a1:
+        if not any(s0 <= u <= s1 for (s0, s1) in skip):
+            if axis == 'x': box('Wall', (pos + .02, u, (1.42 + CH) / 2), (.04, .08, CH - 1.42))
+            else: box('Wall', (u, pos + .02, (1.42 + CH) / 2), (.08, .04, CH - 1.42))
+        u += .6
+ribs('x', X0, Y0, Y1, [(-11.8, -6.2), (-4.8, -1.2), (7.7, 9.3)])
+ribs('y', Y0, X0, X1, [(-7.0, -3.0), (.3, 1.7)])
+# zoccolo in acciaio alla base delle pareti
+box('Steel', (X0 + .01, (Y0 + Y1) / 2, .06), (.02, Y1 - Y0, .12))
+box('Steel', ((X0 + X1) / 2, Y0 + .01, .06), (X1 - X0, .02, .12))
+# giunti di dilatazione nel pavimento
+for gx_ in range(-12, 13, 4): box('Trim', (gx_, (Y0 + Y1) / 2, .002), (.03, Y1 - Y0, .003))
+for gy_ in range(-10, 13, 4): box('Trim', ((X0 + X1) / 2, gy_, .002), (X1 - X0, .03, .003))
+# canalina portacavi sotto il soffitto e tubi corrugati lungo le pareti
+box('Steel', (1.2, 0, CH - .65), (.32, Y1 - Y0 - .6, .05))
+for sd in (-.15, .15): box('Steel', (1.2 + sd, 0, CH - .6), (.02, Y1 - Y0 - .6, .1))
+for (px, py) in ((X0 + .08, -2.6), (X0 + .08, 4.2), (-6.0, Y0 + .08), (2.8, Y0 + .08)):
+    cyl('Steel', (px, py, (1.3 + CH) / 2), .03, CH - 1.3, 8)
+    box('Fixture', (px, py, 1.3), (.14, .14, .14))
+
 # ---------------------------------------------------------------- oggetti per materiale + luci
 COLORS = {'Floor': (.12, .14, .2), 'Ceiling': (.03, .04, .06), 'Wall': (.08, .1, .2), 'WallLow': (.2, .24, .33), 'Trim': (.04, .05, .07),
           'Glass': (.2, .4, 1), 'Frame': (.1, .11, .13), 'Door': (.15, .16, .2), 'Neon': (.2, .45, 1), 'Fixture': (.08, .09, .12),
           'Beam': (.06, .07, .09), 'TubeBlue': (.4, .7, 1), 'TubePurple': (.8, .4, 1), 'LiftBlue': (.1, .3, .75), 'Steel': (.8, .8, .82),
           'Rubber': (.03, .03, .03), 'Sticker': (.95, .75, .1), 'DrawerBlue': (.15, .38, .85), 'Screen': (.2, .8, 1), 'Rim': (.25, .26, .3),
           'Engine': (.15, .16, .18), 'Cardboard': (.5, .38, .25), 'Shelf': (.1, .11, .14), 'Trophy': (.85, .65, .2), 'Cloth': (.3, .32, .38),
-          'Marble': (.06, .06, .07), 'Yellow': (.9, .7, .1), 'Red': (.7, .05, .05), 'Orange': (1, .35, .05), 'Peg': (.22, .24, .28)}
+          'Marble': (.06, .06, .07), 'Yellow': (.9, .7, .1), 'Red': (.7, .05, .05), 'Orange': (1, .35, .05), 'Peg': (.22, .24, .28),
+          'ScreenBg': (.02, .03, .06), 'Tape': (.7, .58, .4), 'Label': (.9, .9, .86)}
 tris = 0
 for name, b in BM.items():
     me = bpy.data.meshes.new(name)

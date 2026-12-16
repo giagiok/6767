@@ -453,6 +453,9 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
     Red: { color: '#b3141c', roughness: .32, metalness: .35 },
     Orange: { color: '#ff5a14', roughness: .5, emissive: '#ff5a14', emissiveIntensity: .05 },
     Peg: { color: '#2e333e', roughness: .7, metalness: .3 },
+    ScreenBg: { color: '#04060b', roughness: .25, metalness: .2, emissive: '#0b1a3d', emissiveIntensity: .55 },   // pannello LED, appena acceso
+    Tape: { color: '#b89a68', roughness: .35 },
+    Label: { color: '#e6e2d8', roughness: .8 },
     Cloth: { color: '#3d4352', roughness: .95 },
   };
 
@@ -491,7 +494,7 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
     Red: ['paint', .6, .5], Peg: ['paint', .5, .9], Yellow: ['grime', 1.2, .5],
   };
   let shopTex = null;
-  const loadPark = () => loader.loadAsync('models/workshop.glb?v=20261216c').then(g => {
+  const loadPark = () => loader.loadAsync('models/workshop.glb?v=20261217a').then(g => {
     park = g.scene;
     const made = {};
     const meshes = [];
@@ -538,8 +541,8 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
       lt.colorSpace = THREE.SRGBColorSpace; lt.anisotropy = 8;
       const lm = new THREE.MeshBasicMaterial({ map: lt, transparent: true, depthWrite: false, toneMapped: false, color: new THREE.Color(.9, .93, 1.05) });
       parkify(lm, false);
-      const sign = new THREE.Mesh(new THREE.PlaneGeometry(6.9, 6.9), lm);
-      sign.position.set(-14 + .1, 3.15, 7.8); sign.rotation.y = Math.PI / 2; sign.renderOrder = 3;
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(5.45, 5.45), lm);
+      sign.position.set(-14 + .14, 3.15, 9.0); sign.rotation.y = Math.PI / 2; sign.renderOrder = 3;
       park.add(sign);
     }
     const b = new THREE.Box3().setFromObject(park);
@@ -555,7 +558,7 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
   const loader = sharedLoader || new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/libs/draco/gltf/'));
   let loading = false, shadowM = null;
   let parkP = null;
-  const startLoad = () => { if (loading) return; loading = true; parkP = loadPark(); loader.loadAsync('models/skyline.glb?v=20261216c').then(g => {
+  const startLoad = () => { if (loading) return; loading = true; parkP = loadPark(); loader.loadAsync('models/skyline.glb?v=20261217a').then(g => {
     const car = g.scene;
     holder.add(car);
     car.add(makePlate());
