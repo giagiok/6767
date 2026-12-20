@@ -722,3 +722,7 @@ body.glitch .crew > .crew-t { animation: none; }
 html.lg .panel .glint { display: none; }
 #cfg .cfg-in::after { display: none; animation: none; }
 .crew-t .word { white-space: nowrap; }
+
+/* vetrina Koenigsegg: si afferra e si gira col tasto sinistro */
+html.show-grab, html.show-grab body { cursor: grab; }
+html.show-grabbing, html.show-grabbing * { cursor: grabbing !important; }

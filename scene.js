@@ -16,7 +16,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { makeCar } from './car.js?v=20261217a';
+import { makeCar } from './car.js?v=20261220b';
+import { makeShowcase } from './showcase.js?v=20261220b';
 
 /* stato condiviso: app.js lo anima con GSAP */
 export const S = {
@@ -235,8 +236,9 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   const FLOOR = -6;
   // la Skyline del configuratore si carica dopo l'intro
   const car = makeCar({ scene, camera, renderer, loader, floorY: FLOOR, small: small() });
+  const show = makeShowcase({ scene, camera, loader, S });           // Koenigsegg sulla piattaforma, accanto ai reclutamenti
   const files = ['nos', 'turbo', 'chip', 'logo'], prog = files.map(() => 0);
-  const load = (n, i) => loader.loadAsync(`models/${n}.glb?v=20261217a`, e => { if (e.total) { prog[i] = e.loaded / e.total; onProgress(prog.reduce((a, b) => a + b) / files.length * .9); } });
+  const load = (n, i) => loader.loadAsync(`models/${n}.glb?v=20261220b`, e => { if (e.total) { prog[i] = e.loaded / e.total; onProgress(prog.reduce((a, b) => a + b) / files.length * .9); } });
   const [gN, gT, gC, gL] = await Promise.all(files.map(load));
 
   /* ---------- sfondo: nero morbido con fumo stratificato in profondita' ----------
@@ -713,6 +715,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     const an = anchors();
     // configuratore Antilag aperto: i prodotti si ritirano e compare la Skyline
     const carMix = car.update(dt, time);
+    show.update(dt, time);
     const hideK = 1 - smooth(clamp01(carMix * 2.5));
     const k0 = Math.min(3, Math.floor(qs)), fr = clamp01(qs - k0), g = smooth(clamp01((fr - .18) / .64));
     for (const [name, o] of Object.entries(objs)) {
