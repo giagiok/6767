@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@1,125,800;1,125,900&family=Bruno+Ace+SC&family=Chakra+Petch:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261221d">
+<link rel="stylesheet" href="style.css?v=20261222c">
 <script>
   /* nasconde i titoli finche' l'intro animata non parte (solo se le animazioni sono attive) */
   if(!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.classList.add('anim');
@@ -31,7 +31,7 @@
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.1/dist/SplitText.min.js" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.1/dist/MotionPathPlugin.min.js" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/lenis@1.3.30/dist/lenis.min.js" defer></script>
-<script type="module" src="app.js?v=20261221d"></script>
+<script type="module" src="app.js?v=20261222c"></script>
 </head>
 <body class="loading">
 <a class="skip" href="#acquisti">Vai agli acquisti</a>
@@ -111,31 +111,52 @@
 
   <!-- CREW -->
   <div class="zone" id="crewZone">
+    <!-- auto: foto in penombra + copia illuminata che segue il mouse, fari, riflesso sul pavimento e foschia -->
+    <div class="crew-car" id="crewCar" aria-hidden="true">
+      <i class="cc-haze"></i>
+      <div class="cc-move">
+        <i class="cc-floor"></i>
+        <div class="cc-refl"><div class="cc-fit"><img src="img/reclutamento-auto.webp" alt="" width="1012" height="2000" decoding="async"></div></div>
+        <div class="cc-body"><div class="cc-fit">
+          <img class="cc-dark" src="img/reclutamento-auto.webp" alt="" width="1012" height="2000" decoding="async">
+          <img class="cc-lit" src="img/reclutamento-auto.webp" alt="" width="1012" height="2000" decoding="async">
+          <i class="cc-rim"></i>
+          <svg class="cc-led" viewBox="0 0 1012 2000"><path d="M278 965C370 968 438 1008 469 1056S508 1130 528 1157"/><path class="core" d="M278 965C370 968 438 1008 469 1056S508 1130 528 1157"/></svg>
+        </div></div>
+        <i class="cc-lamp"></i>
+      </div>
+      <i class="cc-smoke"></i>
+    </div>
+
     <section class="crew" id="crew" aria-labelledby="crewT">
       <p class="kicker mono" data-scramble>// SEZ.C — Reclutamento</p>
       <h2 class="crew-t chrome" id="crewT">Unisciti<br>all'Agenzia</h2>
       <p class="crew-p">Scegli il ruolo, compila e incolla la candidatura in un ticket sul Discord.</p>
-      <div class="roles" role="radiogroup" aria-label="Ruolo">
-        <i class="role-ind" aria-hidden="true"></i>
-        <button type="button" role="radio" aria-checked="true" data-role="Pilota" data-d="Velocità, sangue freddo e controllo del veicolo: sei tu al volante quando conta.">Pilota</button>
-        <button type="button" role="radio" aria-checked="false" data-role="Meccanico" data-d="Montaggio, riparazioni e messa a punto: tieni in strada i veicoli della crew.">Meccanico</button>
-        <button type="button" role="radio" aria-checked="false" data-role="Rapinatore" data-d="Colpi studiati al millimetro: tempismo, nervi saldi e gioco di squadra.">Rapinatore</button>
-      </div>
-      <p class="role-d" id="roleD">Velocità, sangue freddo e controllo del veicolo: sei tu al volante quando conta.</p>
 
-      <form class="apply" id="apply" novalidate>
-        <label>Nome in game<input id="crN" autocomplete="off" placeholder="es. Marco Rossi"></label>
-        <label>Discord<input id="crD" autocomplete="off" placeholder="es. marco_rossi"></label>
-        <label class="full">Disponibilità oraria<input id="crA" autocomplete="off" placeholder="es. tutti i giorni dalle 21 alle 24"></label>
-        <label class="full">Perché vuoi entrare da noi?<textarea id="crW" rows="3" placeholder="Raccontaci perché vuoi far parte de L'Agenzia..."></textarea></label>
-        <div class="row full">
-          <button type="button" class="btn primary mag" id="crewCopy"><span>Copia candidatura</span></button>
-          <a class="btn ghost" href="https://discord.gg/tqvYCmZY6s" target="_blank" rel="noopener"><span>Apri il Discord</span></a>
+      <div class="crew-panel">
+        <p class="p-idx mono"><b>05</b><i></i><span>Candidatura // SEZ.C/05</span></p>
+        <div class="roles" role="radiogroup" aria-label="Ruolo">
+          <i class="role-ind" aria-hidden="true"></i>
+          <button type="button" role="radio" aria-checked="true" data-role="Pilota" data-d="Velocità, sangue freddo e controllo del veicolo: sei tu al volante quando conta."><i></i>Pilota</button>
+          <button type="button" role="radio" aria-checked="false" data-role="Meccanico" data-d="Montaggio, riparazioni e messa a punto: tieni in strada i veicoli della crew."><i></i>Meccanico</button>
+          <button type="button" role="radio" aria-checked="false" data-role="Rapinatore" data-d="Colpi studiati al millimetro: tempismo, nervi saldi e gioco di squadra."><i></i>Rapinatore</button>
         </div>
-        <p class="msg full" id="crewMsg" role="status" aria-live="polite"></p>
-      </form>
+        <p class="role-d" id="roleD">Velocità, sangue freddo e controllo del veicolo: sei tu al volante quando conta.</p>
+
+        <form class="apply" id="apply" novalidate>
+          <label>Nome in game<input id="crN" autocomplete="off" placeholder="es. Marco Rossi"></label>
+          <label>Discord<input id="crD" autocomplete="off" placeholder="es. marco_rossi"></label>
+          <label class="full">Disponibilità oraria<input id="crA" autocomplete="off" placeholder="es. tutti i giorni dalle 21 alle 24"></label>
+          <label class="full">Perché vuoi entrare da noi?<textarea id="crW" rows="2" placeholder="Raccontaci perché vuoi far parte de L'Agenzia..."></textarea></label>
+          <div class="ap-prog full mono" id="apProg"><span>Compilazione</span><s></s><b id="apN">0/4</b></div>
+          <div class="row full">
+            <button type="button" class="btn primary mag" id="crewCopy"><span>Copia candidatura</span></button>
+            <a class="btn ghost" href="https://discord.gg/tqvYCmZY6s" target="_blank" rel="noopener"><span>Apri il Discord</span></a>
+          </div>
+          <p class="msg full" id="crewMsg" role="status" aria-live="polite"></p>
+        </form>
+      </div>
     </section>
-    <figure class="crew-car" aria-hidden="true"><img src="img/reclutamento-auto.webp" alt="" width="1012" height="2000" decoding="async"></figure>
   </div>
 </main>
 

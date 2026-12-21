@@ -724,11 +724,102 @@ html.lg .panel .glint { display: none; }
 .crew-t .word { white-space: nowrap; }
 
 
-/* auto dei reclutamenti: mezza vettura, il taglio centrale coincide col bordo destro della pagina.
-   Il riquadro ritaglia i margini trasparenti della foto (1012x2000, auto in x 151-1012, y 420-1542) */
-#crewZone { position: relative; }
-.crew-car { position: relative; width: min(88vw, 520px); aspect-ratio: 861 / 1122; margin: -3rem 0 4rem auto; overflow: hidden; pointer-events: none; }
-.crew-car img { position: absolute; right: -.6%; top: -37.433%; width: 117.538%; max-width: none; height: auto; display: block; }
-@media (min-width: 1200px) {
-  .crew-car { position: absolute; right: 0; top: 50%; translate: 0 -50%; margin: 0; width: min(100vw - 860px + var(--pad) - 2rem, 88svh * .767); }
+/* ===== RECLUTAMENTO: scheda in vetro come i prodotti ===== */
+#crewZone { position: relative; overflow: clip; display: flex; flex-direction: column; }
+.crew { width: 100%; }
+.crew-car { order: 1; }   /* schermi stretti: l'auto sta sotto al modulo */
+.crew { position: relative; z-index: 1; padding: 7.5rem var(--pad) 7rem; }
+.crew-p { margin-bottom: 1.6rem; max-width: none; font-size: 1.08rem; }
+.crew-panel { position: relative; padding: 1.7rem 2rem 1.5rem; border-radius: 30px;
+  background: linear-gradient(155deg, rgba(255, 255, 255, .11), rgba(255, 255, 255, .035) 40%, color-mix(in srgb, var(--acc) 8%, transparent) 78%, rgba(255, 255, 255, .05)), rgba(9, 12, 22, .42);
+  -webkit-backdrop-filter: blur(20px) saturate(160%); backdrop-filter: blur(20px) saturate(160%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 -1px 0 rgba(255, 255, 255, .18), inset 0 22px 30px -24px rgba(255, 255, 255, .3), 0 30px 60px -24px rgba(0, 0, 0, .8); }
+.crew-panel::before { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1.5px; pointer-events: none;
+  background: conic-gradient(from var(--gl-a), rgba(255, 255, 255, .5), rgba(255, 255, 255, .05) 22%, color-mix(in srgb, var(--acc2) 30%, transparent) 45%, rgba(255, 255, 255, .45) 52%, rgba(255, 255, 255, .05) 75%, rgba(255, 255, 255, .5));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: glSpin 9s linear infinite; }
+.crew-panel .p-idx { margin-bottom: 1.1rem; }
+
+/* ruoli: stesso selettore inclinato di "Rintracciabili / Non rintracciabili" */
+.roles { display: flex; width: 100%; padding: 4px; border: 0; border-radius: 0; margin-bottom: .9rem; background: rgba(3, 5, 10, .72); clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%); }
+.roles button { flex: 1; display: flex; align-items: center; justify-content: center; gap: .65rem; min-height: 46px; padding: .6rem .8rem; border-radius: 0; transition: color .3s; }
+.roles button:hover { color: var(--ink); }
+.roles button i { flex: none; width: 7px; height: 7px; border: 1px solid currentColor; transform: rotate(45deg); transition: background .4s, box-shadow .4s; }
+.roles button[aria-checked="true"] i { background: #fff; box-shadow: 0 0 8px #fff; }
+.roles button:focus-visible { outline-offset: -4px; }
+.role-ind { top: 4px; bottom: 4px; border-radius: 0; box-shadow: none; clip-path: polygon(11px 0, 100% 0, calc(100% - 11px) 100%, 0 100%);
+  background: linear-gradient(110deg, color-mix(in srgb, var(--acc) 80%, #000), var(--acc) 55%, color-mix(in srgb, var(--acc) 70%, #fff)); }
+.role-d { margin-bottom: 1.2rem; min-height: 1.55em; max-width: none; font-size: .98rem; color: var(--chrome); }
+
+/* campi: incavi scuri nel vetro, si accendono quando ci scrivi */
+.apply { gap: .95rem 1rem; }
+.apply label { color: color-mix(in srgb, var(--mute) 60%, var(--ink)); transition: color .3s; }
+.apply label:focus-within { color: var(--acc2); }
+.apply input, .apply textarea { padding: .72rem .95rem; border: 1px solid rgba(255, 255, 255, .09); border-radius: 12px; background: rgba(3, 5, 10, .5); transition: border-color .3s, box-shadow .3s, background .3s; }
+.apply input::placeholder, .apply textarea::placeholder { color: rgba(160, 170, 190, .62); }
+.apply input:hover, .apply textarea:hover { border-color: rgba(255, 255, 255, .2); }
+.apply input:focus, .apply textarea:focus { border-color: var(--acc2); background: rgba(3, 5, 10, .68); box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc) 28%, transparent), 0 0 26px -8px var(--acc); }
+.apply textarea { display: block; min-height: 4.9rem; }
+/* avanzamento a tacche, come la telemetria dei prodotti */
+.ap-prog { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 1rem; font-size: .66rem; color: var(--mute); }
+.ap-prog b { min-width: 2.2ch; font: 600 1rem/1 var(--mono); color: var(--ink); text-align: right; }
+.ap-prog s { position: relative; height: 7px; text-decoration: none; transform: skewX(-24deg); }
+.ap-prog s::before, .ap-prog s::after { content: ''; position: absolute; inset: 0;
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 9px, transparent 9px 11px); mask: repeating-linear-gradient(90deg, #000 0 9px, transparent 9px 11px); }
+.ap-prog s::before { background: color-mix(in srgb, var(--acc2) 16%, transparent); }
+.ap-prog s::after { background: linear-gradient(90deg, color-mix(in srgb, var(--acc) 60%, #000), var(--acc) 70%, var(--acc2)); clip-path: inset(0 calc(100% - var(--v, 0%)) 0 0); transition: clip-path .7s var(--ease); }
+.ap-prog.ok span { color: var(--ok); }
+.apply .row { margin-top: .2rem; }
+.apply .msg:empty { display: none; }
+
+/* ===== auto dei reclutamenti: parte della scena =====
+   Il taglio centrale della foto coincide col bordo destro della pagina. Foto 1012x2000, auto in x 151-1012, y 420-1542.
+   --on = fari/luce (0-1), --lx/--ly = punto illuminato, che segue il mouse */
+.crew-car { --on: 1; --flash: 0; --lx: 46%; --ly: 45%; position: relative; width: min(92vw, 540px); aspect-ratio: 861 / 1122; margin: -2rem 0 8.5rem auto; pointer-events: none; }
+.crew-car i { position: absolute; display: block; }
+.cc-move, .cc-body, .cc-refl { position: absolute; inset: 0; }
+.cc-body, .cc-refl { overflow: hidden; }
+.cc-fit { position: absolute; right: -.6%; top: -37.433%; width: 117.538%; aspect-ratio: 1012 / 2000; }
+.cc-fit > * { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; }
+.crew-car img { transition: filter .9s ease; }
+/* la foto era a luce piena: qui e' in penombra, e una copia illuminata affiora solo dove batte la luce */
+.cc-dark { filter: brightness(.3) contrast(1.12) saturate(.8); }
+.cc-lit { filter: brightness(.88) contrast(1.06); opacity: calc(.12 + .88 * var(--on));
+  -webkit-mask: radial-gradient(48% 25% at var(--lx) var(--ly), #000, rgba(0, 0, 0, .55) 45%, transparent); mask: radial-gradient(48% 25% at var(--lx) var(--ly), #000, rgba(0, 0, 0, .55) 45%, transparent); }
+/* controluce d'accento sul fianco e luce del pavimento sul muso, ritagliati sulla sagoma */
+.cc-rim { mix-blend-mode: screen; -webkit-mask: url(img/reclutamento-auto.webp) 0 0 / 100% 100%; mask: url(img/reclutamento-auto.webp) 0 0 / 100% 100%;
+  background: linear-gradient(97deg, color-mix(in srgb, var(--acc) 85%, transparent) 15%, color-mix(in srgb, var(--acc) 22%, transparent) 27%, transparent 42%),
+    linear-gradient(0deg, color-mix(in srgb, var(--acc) 34%, transparent) 23%, color-mix(in srgb, var(--acc) 10%, transparent) 29%, transparent 37%); }
+.cc-led { overflow: visible; fill: none; stroke-linecap: round; opacity: var(--on); }
+.cc-led path { stroke: var(--acc2); stroke-width: 15; filter: blur(9px); }
+.cc-led .core { stroke: #fff; stroke-width: 5; filter: none; }
+.cc-lamp { left: 28.35%; top: 56.1%; width: 92%; aspect-ratio: 1; translate: -50% -50%; mix-blend-mode: screen; opacity: calc(var(--on) * (.8 + .2 * var(--flash))); scale: calc(1 + var(--flash) * .7);
+  background: radial-gradient(closest-side, #fff 0, rgba(225, 235, 255, .85) 3.5%, color-mix(in srgb, var(--acc2) 42%, transparent) 9%, color-mix(in srgb, var(--acc) 20%, transparent) 26%, transparent 72%),
+    radial-gradient(50% 1.3% at 50% 50%, color-mix(in srgb, var(--acc2) 75%, transparent), transparent); }
+/* riflesso sul pavimento lucido + ombra di contatto */
+.cc-refl { transform: translateY(97.6%) scaleY(-1); -webkit-mask: linear-gradient(0deg, rgba(0, 0, 0, .62), transparent 24%); mask: linear-gradient(0deg, rgba(0, 0, 0, .62), transparent 24%); }
+.cc-refl img { filter: brightness(.5) blur(3px); }
+.cc-floor { left: -22%; right: -30%; bottom: -9%; height: 20%;
+  background: radial-gradient(44% 24% at 56% 52%, rgba(0, 0, 0, .9), transparent), radial-gradient(50% 50% at 50% 50%, color-mix(in srgb, var(--acc) 42%, transparent), transparent); }
+/* luce dietro l'auto e foschia bassa davanti */
+.cc-haze { inset: -14% -35% 2% -45%; background: radial-gradient(42% 44% at 62% 46%, color-mix(in srgb, var(--acc) 34%, transparent), color-mix(in srgb, var(--acc) 10%, transparent) 55%, transparent); opacity: calc(.45 + .55 * var(--on)); }
+.cc-smoke { left: -40%; right: -40%; bottom: -13%; height: 27%; opacity: .75;
+  background: radial-gradient(30% 42% at 28% 60%, color-mix(in srgb, var(--acc2) 20%, transparent), transparent), radial-gradient(36% 36% at 62% 66%, rgba(190, 205, 235, .14), transparent), radial-gradient(24% 46% at 84% 55%, color-mix(in srgb, var(--acc2) 16%, transparent), transparent);
+  animation: ccSmoke 13s ease-in-out infinite alternate; }
+@keyframes ccSmoke { from { transform: translateX(-5%); } to { transform: translateX(7%) scaleY(1.18); } }
+/* non rintracciabili: interni e filetti blu diventano rossi (bianco e carbonio non cambiano) */
+body.red .cc-dark { filter: brightness(.3) contrast(1.12) saturate(.8) hue-rotate(160deg) saturate(1.25); }
+body.red .cc-lit { filter: brightness(.88) contrast(1.06) hue-rotate(160deg) saturate(1.25); }
+body.red .cc-refl img { filter: brightness(.5) blur(3px) hue-rotate(160deg) saturate(1.25); }
+body.glitch .crew-car { animation: glitch-ui .5s steps(1, end) both; }
+@media (min-width: 1200px) {   /* il muso passa dietro al vetro della scheda */
+  .crew-car { position: absolute; right: 0; bottom: 8.5rem; margin: 0; width: min(100vw - 860px + var(--pad) + 4.5rem, 99svh * .767); }
 }
+@media (max-width: 640px) {
+  .crew { padding-top: 6rem; padding-bottom: 5rem; }
+  .crew-panel { padding: 1.3rem 1.1rem 1.2rem; border-radius: 24px; }
+  .roles button { padding: .5rem .2rem; font-size: .64rem; letter-spacing: .06em; }
+  .roles button i { display: none; }
+}
+/* l'orologio in basso a sinistra non deve finire sopra al modulo */
+.h-bot { transition: opacity .4s; }
+body.in-crew .h-bot { opacity: 0; }

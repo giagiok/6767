@@ -452,7 +452,18 @@ $('#crewCopy').addEventListener('click', async () => {
   const ok = await copyTxt(t);
   m.className = ok ? 'msg full ok' : 'msg full err';
   m.textContent = ok ? 'Candidatura copiata. Apri un ticket sul Discord e incollala.' : 'Copia non riuscita: riprova.';
+  if (ok && ANIM) G.fromTo('#crewCar', { '--flash': 1 }, { '--flash': 0, duration: .5, repeat: 1, ease: 'power2.out' });   // doppio lampeggio dei fari
 });
+
+/* quanti campi della candidatura sono compilati */
+$('#apply').addEventListener('input', () => {
+  const ids = ['crN', 'crD', 'crA', 'crW'], n = ids.filter(id => $('#' + id).value.trim()).length, p = $('#apProg');
+  p.style.setProperty('--v', n / ids.length * 100 + '%');
+  p.classList.toggle('ok', n === ids.length);
+  p.firstElementChild.textContent = n === ids.length ? 'Pronta da copiare' : 'Compilazione';
+  $('#apN').textContent = n + '/' + ids.length;
+});
+$('#apply').addEventListener('submit', e => e.preventDefault());   // Invio non ricarica la pagina
 
 renderCart();
 setMode('t');
@@ -467,6 +478,7 @@ clock(); setInterval(clock, 1000);
 let secNow = '';
 function setSection(code, tag) {
   if (code === secNow) return; secNow = code;
+  document.body.classList.toggle('in-crew', code === 'SEZ.C/05');
   scramble($('#hSec'), code, .6); scramble($('#hTag'), tag, .8);
 }
 
@@ -476,7 +488,7 @@ function setSection(code, tag) {
 const pre = { p: 0, target: 0 };
 async function loadScene() {
   try {
-    const mod = await import('./scene.js?v=20261221d');
+    const mod = await import('./scene.js?v=20261222c');
     Object.assign(mod.S, { mode: S.mode, assemble: ANIM ? 0 : 1, q: S.q });
     S = mod.S;
     scene = await mod.initScene($('#gl'), { reduced: RM, onProgress: f => { pre.target = f; } });
@@ -766,8 +778,23 @@ function setupMotion() {
 
   /* ---------- CREW: titolo cromato lettera per lettera come gli altri, ma fermo (nessuna animazione) ---------- */
   splitChrome($('.crew-t'));
-  G.from('.crew-p, .roles, .role-d, .apply > *', { y: 40, opacity: 0, stagger: .06, duration: 1, ease: 'expo.out', scrollTrigger: { trigger: '.crew-p', start: 'top 85%' } });
-  G.from('.crew-car', { x: 160, opacity: 0, duration: 1.2, ease: 'expo.out', scrollTrigger: { trigger: '.crew-car', start: 'top 85%' } });
+  G.from('.crew-p, .crew-panel', { y: 60, opacity: 0, stagger: .1, duration: 1.1, ease: 'expo.out', scrollTrigger: { trigger: '.crew-p', start: 'top 85%' } });
+  G.from('.crew-panel > *', { y: 26, opacity: 0, stagger: .07, duration: .9, delay: .2, ease: 'expo.out', scrollTrigger: { trigger: '.crew-panel', start: 'top 85%' } });
+  /* auto: arriva al buio dal bordo destro, poi si accendono i fari */
+  const cc = $('#crewCar');
+  G.set(cc, { '--on': 0 });
+  G.timeline({ scrollTrigger: { trigger: cc, start: 'top 65%' } })
+    .from('.cc-move', { xPercent: 55, opacity: 0, duration: 1.7, ease: 'expo.out' }, 0)
+    .to(cc, { keyframes: { '--on': [0, .85, .1, .7, .3, 1] }, duration: .9, ease: 'none' }, .85)
+    .fromTo(cc, { '--flash': 1 }, { '--flash': 0, duration: 1.4, ease: 'power3.out', immediateRender: false }, 1.6);
+  /* la luce sulla carrozzeria segue il mouse (solo quando la sezione e' in vista) */
+  let lx = 9, ly = 9;
+  G.ticker.add(() => {
+    if (S.q < 3.05 || Math.abs(S.mx - lx) + Math.abs(S.my - ly) < .004) return;
+    lx = S.mx; ly = S.my;
+    cc.style.setProperty('--lx', (50 + lx * 22).toFixed(2) + '%');
+    cc.style.setProperty('--ly', (46 + ly * 10).toFixed(2) + '%');
+  });
 
   ScrollTrigger.refresh();
 }
