@@ -452,9 +452,23 @@ $('#crewCopy').addEventListener('click', async () => {
   const ok = await copyTxt(t);
   m.className = ok ? 'msg full ok' : 'msg full err';
   m.textContent = ok ? 'Candidatura copiata. Apri un ticket sul Discord e incollala.' : 'Copia non riuscita: riprova.';
-  if (ok && ANIM) G.fromTo('#crewCar', { '--flash': 1 }, { '--flash': 0, duration: .5, repeat: 1, ease: 'power2.out' });   // doppio lampeggio dei fari
+  if (ok && ANIM) G.fromTo(crewFx, { flash: 1 }, { flash: 0, duration: .5, repeat: 1, ease: 'power2.out', onUpdate: crewVars });   // doppio lampeggio dei fari
 });
 
+/* auto 3D dei reclutamenti: fari (on), lampeggio (flash) e posa d'ingresso (turn) */
+const crewFx = { on: ANIM ? 0 : 1, flash: 0, turn: 0 };
+const crewVars = () => { const s = $('#crewCar').style; s.setProperty('--on', crewFx.on); s.setProperty('--flash', crewFx.flash); };
+let crewP = null;
+function loadCrewCar() {
+  return crewP ||= import('./crewcar.js?v=20261222d').then(m => m.makeCrewCar({
+    box: $('#crewCar'), canvas: $('#crew3d'), refl: $('#crewRefl'), lamp: $('.cc-lamp'), fx: crewFx, getS: () => S, reduced: RM,
+  })).then(c => { $('#crewCar').classList.add('is3d'); return c; }).catch(e => {
+    console.warn('Auto 3D non disponibile, resta la foto', e);
+    const f = document.createElement('div'), im = '<img src="img/reclutamento-auto.webp" alt="" class="';
+    f.className = 'cc-body'; f.innerHTML = '<div class="cc-fit">' + im + 'cc-dark">' + im + 'cc-lit"><i class="cc-rim"></i></div>';
+    $('.cc-lamp').before(f);
+  });
+}
 /* quanti campi della candidatura sono compilati */
 $('#apply').addEventListener('input', () => {
   const ids = ['crN', 'crD', 'crA', 'crW'], n = ids.filter(id => $('#' + id).value.trim()).length, p = $('#apProg');
@@ -488,7 +502,7 @@ function setSection(code, tag) {
 const pre = { p: 0, target: 0 };
 async function loadScene() {
   try {
-    const mod = await import('./scene.js?v=20261222c');
+    const mod = await import('./scene.js?v=20261222d');
     Object.assign(mod.S, { mode: S.mode, assemble: ANIM ? 0 : 1, q: S.q });
     S = mod.S;
     scene = await mod.initScene($('#gl'), { reduced: RM, onProgress: f => { pre.target = f; } });
@@ -528,6 +542,7 @@ async function boot() {
     preEl.remove(); document.body.classList.remove('loading');
     placePill(); placeRole(false);
     setupStatic();
+    loadCrewCar();
     return;
   }
   G.registerPlugin(ScrollTrigger, SplitText, MotionPathPlugin);
@@ -562,6 +577,7 @@ async function boot() {
   preEl.classList.remove('ready');
   preEl.classList.add('out');
   setTimeout(() => { document.body.classList.remove('loading'); intro(); }, 380);
+  setTimeout(loadCrewCar, 7000);                               // a intro finita, con calma
   if (tgt && img.animate) {
     const r0 = img.getBoundingClientRect();
     const s = (tgt.w / .766) / r0.width;                       // il disegno occupa il 76,6% del PNG
@@ -731,6 +747,7 @@ function setupMotion() {
   const qOut = ScrollTrigger.create({ trigger: '#crewZone', start: 'top bottom', end: 'top 25%' });
   G.ticker.add(() => {
     S.q = -1 + qIn.progress + (n - 1) * shopST.progress + qOut.progress;
+    if (S.q > 1.2) loadCrewCar();                              // chi scorre in fretta la trova gia' in arrivo
     placeCards(Math.max(0, Math.min(n - 1, S.q)));
     {   // "01" a meta' strada fra la home e il NOS, scorre con la pagina
       const dd = -.5 - S.q, op = document.body.classList.contains('cfg-on') || S.q < -.92 ? 0 : Math.max(0, 1 - Math.abs(dd) * 2.4);   // nella home non si vede: compare solo scorrendo
@@ -782,19 +799,12 @@ function setupMotion() {
   G.from('.crew-panel > *', { y: 26, opacity: 0, stagger: .07, duration: .9, delay: .2, ease: 'expo.out', scrollTrigger: { trigger: '.crew-panel', start: 'top 85%' } });
   /* auto: arriva al buio dal bordo destro, poi si accendono i fari */
   const cc = $('#crewCar');
-  G.set(cc, { '--on': 0 });
-  G.timeline({ scrollTrigger: { trigger: cc, start: 'top 65%' } })
-    .from('.cc-move', { xPercent: 55, opacity: 0, duration: 1.7, ease: 'expo.out' }, 0)
-    .to(cc, { keyframes: { '--on': [0, .85, .1, .7, .3, 1] }, duration: .9, ease: 'none' }, .85)
-    .fromTo(cc, { '--flash': 1 }, { '--flash': 0, duration: 1.4, ease: 'power3.out', immediateRender: false }, 1.6);
-  /* la luce sulla carrozzeria segue il mouse (solo quando la sezione e' in vista) */
-  let lx = 9, ly = 9;
-  G.ticker.add(() => {
-    if (S.q < 3.05 || Math.abs(S.mx - lx) + Math.abs(S.my - ly) < .004) return;
-    lx = S.mx; ly = S.my;
-    cc.style.setProperty('--lx', (50 + lx * 22).toFixed(2) + '%');
-    cc.style.setProperty('--ly', (46 + ly * 10).toFixed(2) + '%');
-  });
+  crewVars();
+  G.timeline({ scrollTrigger: { trigger: cc, start: 'top 65%' }, onUpdate: crewVars })
+    .from('.cc-move', { xPercent: 45, opacity: 0, duration: 1.7, ease: 'expo.out' }, 0)
+    .fromTo(crewFx, { turn: 1 }, { turn: 0, duration: 2.3, ease: 'power3.out' }, 0)
+    .to(crewFx, { keyframes: { on: [0, .85, .1, .7, .3, 1] }, duration: .9, ease: 'none' }, .85)
+    .fromTo(crewFx, { flash: 1 }, { flash: 0, duration: 1.4, ease: 'power3.out', immediateRender: false }, 1.6);
 
   ScrollTrigger.refresh();
 }

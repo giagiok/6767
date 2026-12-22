@@ -823,3 +823,12 @@ body.glitch .crew-car { animation: glitch-ui .5s steps(1, end) both; }
 /* l'orologio in basso a sinistra non deve finire sopra al modulo */
 .h-bot { transition: opacity .4s; }
 body.in-crew .h-bot { opacity: 0; }
+
+/* auto 3D: la tela e' piu' grande del riquadro (misure messe da crewcar.js) cosi' l'auto si puo' girare senza essere tagliata */
+.cc-move { opacity: 1; }
+.crew-car canvas { position: absolute; inset: auto; max-width: none; opacity: 0; transition: opacity .6s; }
+.crew-car.is3d canvas { opacity: 1; }
+.crew-car .cc-3d { pointer-events: auto; cursor: grab; touch-action: pan-y; }
+.crew-car .cc-3d.grab { cursor: grabbing; }
+.crew-car .cc-refl { overflow: visible; transform: none; filter: brightness(.55) blur(2.5px);
+  -webkit-mask: linear-gradient(180deg, transparent 72%, rgba(0, 0, 0, .75) 80%, transparent 97%); mask: linear-gradient(180deg, transparent 72%, rgba(0, 0, 0, .75) 80%, transparent 97%); }

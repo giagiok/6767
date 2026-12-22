@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@1,125,800;1,125,900&family=Bruno+Ace+SC&family=Chakra+Petch:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261222c">
+<link rel="stylesheet" href="style.css?v=20261222d">
 <script>
   /* nasconde i titoli finche' l'intro animata non parte (solo se le animazioni sono attive) */
   if(!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.classList.add('anim');
@@ -31,7 +31,7 @@
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.1/dist/SplitText.min.js" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.1/dist/MotionPathPlugin.min.js" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/lenis@1.3.30/dist/lenis.min.js" defer></script>
-<script type="module" src="app.js?v=20261222c"></script>
+<script type="module" src="app.js?v=20261222d"></script>
 </head>
 <body class="loading">
 <a class="skip" href="#acquisti">Vai agli acquisti</a>
@@ -111,18 +111,13 @@
 
   <!-- CREW -->
   <div class="zone" id="crewZone">
-    <!-- auto: foto in penombra + copia illuminata che segue il mouse, fari, riflesso sul pavimento e foschia -->
+    <!-- auto in 3D (crewcar.js): tela + riflesso sul pavimento, bagliore del faro e foschia. Se il 3D non parte resta la foto -->
     <div class="crew-car" id="crewCar" aria-hidden="true">
       <i class="cc-haze"></i>
       <div class="cc-move">
         <i class="cc-floor"></i>
-        <div class="cc-refl"><div class="cc-fit"><img src="img/reclutamento-auto.webp" alt="" width="1012" height="2000" decoding="async"></div></div>
-        <div class="cc-body"><div class="cc-fit">
-          <img class="cc-dark" src="img/reclutamento-auto.webp" alt="" width="1012" height="2000" decoding="async">
-          <img class="cc-lit" src="img/reclutamento-auto.webp" alt="" width="1012" height="2000" decoding="async">
-          <i class="cc-rim"></i>
-          <svg class="cc-led" viewBox="0 0 1012 2000"><path d="M278 965C370 968 438 1008 469 1056S508 1130 528 1157"/><path class="core" d="M278 965C370 968 438 1008 469 1056S508 1130 528 1157"/></svg>
-        </div></div>
+        <canvas class="cc-refl" id="crewRefl"></canvas>
+        <canvas class="cc-3d" id="crew3d"></canvas>
         <i class="cc-lamp"></i>
       </div>
       <i class="cc-smoke"></i>
