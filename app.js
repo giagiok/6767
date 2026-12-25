@@ -404,7 +404,7 @@ document.addEventListener('click', e => {
 let hoverT = 0;
 document.addEventListener('pointermove', e => {
   const now = performance.now(); if (now - hoverT < 90 || !scene || !scene.pickTurbo) return; hoverT = now;
-  document.documentElement.classList.toggle('turbo-hover', !!scene.pickTurbo(e.clientX, e.clientY));
+  document.documentElement.classList.toggle('turbo-hover', !!scene.pickTurbo(e.clientX, e.clientY, true));
 }, { passive: true });
 
 /* ---------- termini di servizio / privacy ---------- */
@@ -460,7 +460,7 @@ const crewFx = { on: ANIM ? 0 : 1, flash: 0, turn: 0 };
 const crewVars = () => { const s = $('#crewCar').style; s.setProperty('--on', crewFx.on); s.setProperty('--flash', crewFx.flash); };
 let crewP = null;
 function loadCrewCar() {
-  return crewP ||= import('./crewcar.js?v=20261222d').then(m => m.makeCrewCar({
+  return crewP ||= import('./crewcar.js?v=20261225a').then(m => m.makeCrewCar({
     box: $('#crewCar'), canvas: $('#crew3d'), refl: $('#crewRefl'), lamp: $('.cc-lamp'), fx: crewFx, getS: () => S, reduced: RM,
   })).then(c => { $('#crewCar').classList.add('is3d'); return c; }).catch(e => {
     console.warn('Auto 3D non disponibile, resta la foto', e);
@@ -502,7 +502,7 @@ function setSection(code, tag) {
 const pre = { p: 0, target: 0 };
 async function loadScene() {
   try {
-    const mod = await import('./scene.js?v=20261222d');
+    const mod = await import('./scene.js?v=20261225a');
     Object.assign(mod.S, { mode: S.mode, assemble: ANIM ? 0 : 1, q: S.q });
     S = mod.S;
     scene = await mod.initScene($('#gl'), { reduced: RM, onProgress: f => { pre.target = f; } });
@@ -709,7 +709,9 @@ function setupMotion() {
   sep0.className = 'sep sep0'; sep0.setAttribute('aria-hidden', 'true');
   sep0.innerHTML = `<span class="sep-n">01</span><span class="sep-l mono">// SEZ.B/01 — ${P[0].name}</span><i class="sep-line"><b></b></i>`;
   $('#turboTip').before(sep0);
+  let cardQ = NaN;
   const placeCards = q => {
+    if (q === cardQ) return; cardQ = q;        // fermi: niente da spostare
     seps.forEach((el, k) => {
       const dd = k + .5 - q;
       el.style.transform = `translate3d(0,${(dd * 135).toFixed(3)}vh,0)`;
@@ -744,6 +746,11 @@ function setupMotion() {
 
   /* posizione nella storia per la scena 3D: -1 hero, 0..3 prodotti, 4 crew */
   const qIn = ScrollTrigger.create({ trigger: '#shopZone', start: 'top bottom', end: 'top top' });
+  // misure lette una volta sola (leggerle a ogni frame costringeva il browser a ricalcolare la pagina)
+  let teleW = 0, teleH = 0, maxY = 1;
+  const measure = () => { teleW = teles[0].offsetWidth; teleH = teles[0].offsetHeight; maxY = Math.max(1, ScrollTrigger.maxScroll(window)); cardQ = NaN; };
+  measure(); ScrollTrigger.addEventListener('refresh', measure); new ResizeObserver(measure).observe(teles[0]);
+  let sigT = '';
   const qOut = ScrollTrigger.create({ trigger: '#crewZone', start: 'top bottom', end: 'top 25%' });
   G.ticker.add(() => {
     S.q = -1 + qIn.progress + (n - 1) * shopST.progress + qOut.progress;
@@ -760,13 +767,15 @@ function setupMotion() {
       const qc = Math.max(0, Math.min(n - 1, S.q)), off = S.q < 0 ? -S.q * 100 : S.q > n - 1 ? -(S.q - n + 1) * 75 : 0;
       const hide = document.body.classList.contains('cfg-on');
       const a = scene && scene.productAnchor ? scene.productAnchor() : null;
+      const st = [S.q, hide].join(), same = st === sigT; sigT = st;
       teles.forEach((el, i) => {
+        if (same && i) return;
         const dd = i - qc, vis = hide ? 0 : Math.max(0, 1 - Math.abs(dd) * 1.7);
         el.style.opacity = vis.toFixed(3);
         el.style.visibility = vis > .01 ? 'visible' : 'hidden';
         if (vis > .01) el.style.translate = `0 ${(dd * 135 + off).toFixed(3)}vh`;
         if (a && i === 0) {
-          const w = el.offsetWidth, h = el.offsetHeight;
+          const w = teleW, h = teleH;
           const x = Math.max(18, Math.min(innerWidth - w - 18, a.x) - innerWidth * .045), y = Math.min(innerHeight - h - 18, Math.max(76, a.y - h));   // un po' piu' a sinistra del prodotto
           if (Math.abs(x - teleX) > .5 || Math.abs(y - teleY) > .5) { teleX = x; teleY = y; teles.forEach(t => { t.style.left = x + 'px'; t.style.top = y + 'px'; }); }
         }
@@ -781,7 +790,7 @@ function setupMotion() {
       if (turboTip.dataset.t !== t) { turboTip.dataset.t = t; turboTip.lastElementChild.textContent = t; }
     } else turboTip.style.opacity = 0;
     if (Math.abs(S.q - 1) > .55 && S.turboOpen) S.turboOpen = 0;     // lasciando l'Antilag il turbo si rimonta
-    S.page = Math.min(1, Math.max(0, scrollY / Math.max(1, ScrollTrigger.maxScroll(window))));   // l'officina scorre con la pagina
+    S.page = Math.min(1, Math.max(0, scrollY / maxY));   // l'officina scorre con la pagina
     if (S.q < -.5) setSection('SEZ.A/00', 'Performance division');
     else if (S.q < 3.5) { const i = Math.max(0, Math.min(3, Math.round(S.q))); setSection(`SEZ.B/${pad2(i + 1)}`, P[i].name); }
     else setSection('SEZ.C/05', 'Reclutamento');

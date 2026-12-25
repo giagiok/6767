@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 
-const V = '20261222d';
+const V = '20261225a';
 // camera della foto, in frazioni della larghezza del riquadro .crew-car
 const CAM = { y: 1.33695, z: 6.4085, pitch: .159451, f: 6.01256, px: 1.006, py: .67363 };
 const FLOOR = .078;                                   // piano del riflesso, appena sotto allo splitter
@@ -133,30 +133,31 @@ export async function makeCrewCar({ box, canvas, refl, lamp, fx, getS, reduced }
   halo.renderOrder = 3; car.add(halo);
 
   /* ---------- misure ---------- */
-  const rx = refl.getContext('2d');
-  let W = 0, cw = 0, ch = 0, pr = 1, maxPR = 1, dirty = true;
+  const rx = refl.getContext('2d'), BAND = .7;                 // del riflesso si vede solo la fascia sotto l'auto: si disegna solo quella
+  let W = 0, cw = 0, ch = 0, pr = 9, maxPR = 1, dirty = true, rw = 0, rh = 0, rb = 0;
   const frustum = (c, l, r, t, b) => { const k = .5 / (CAM.f * W); c.projectionMatrix.makePerspective(l * k, r * k, t * k, b * k, .5, 30); c.projectionMatrixInverse.copy(c.projectionMatrix).invert(); };
   function resize() {
     W = box.clientWidth; if (!W) return;
     const H = box.clientHeight, L = Math.round(W * PAD.l), T = Math.round(W * PAD.t), B = Math.round(W * PAD.b);
     cw = W + L; ch = H + T + B;
-    maxPR = Math.min(devicePixelRatio || 1, 2); pr = Math.min(pr || maxPR, maxPR);
+    maxPR = Math.min(devicePixelRatio || 1, 2, Math.max(1, Math.sqrt(4.2e6 / (cw * ch)))); pr = Math.min(pr || maxPR, maxPR);
     renderer.setPixelRatio(pr); renderer.setSize(cw, ch, false);
-    for (const c of [canvas, refl]) Object.assign(c.style, { left: -L + 'px', top: -T + 'px', width: cw + 'px', height: ch + 'px' });
-    refl.width = Math.ceil(cw / 2); refl.height = Math.ceil(ch / 2);
+    Object.assign(canvas.style, { left: -L + 'px', top: -T + 'px', width: cw + 'px', height: ch + 'px' });
+    rw = Math.ceil(cw / 2); rh = Math.ceil(ch / 2); rb = Math.ceil(rh * (1 - BAND));
+    refl.width = rw; refl.height = rb;
+    Object.assign(refl.style, { left: -L + 'px', top: ch - T - rb * ch / rh + 'px', width: cw + 'px', height: rb * ch / rh + 'px' });
     const l = -L - CAM.px * W, r = l + cw, t = CAM.py * W + T, b = t - ch;
     frustum(cam, l, r, t, b); frustum(mir, l, r, -b, -t);
     dirty = true;
   }
-  pr = Math.min(devicePixelRatio || 1, 2);
   new ResizeObserver(resize).observe(box); resize();
 
   /* ---------- trascinamento ---------- */
   let drag = null, off = 0, vel = 0;
-  canvas.addEventListener('pointerdown', e => { if (e.button) return; drag = { x: e.clientX, o: off, id: e.pointerId }; canvas.setPointerCapture(e.pointerId); canvas.classList.add('grab'); });
-  canvas.addEventListener('pointermove', e => { if (drag && e.pointerId === drag.id) { const d = drag.o + (e.clientX - drag.x) * .0045; off = .5 * Math.tanh(d / .5); vel = 0; } });
-  const up = e => { if (drag && e.pointerId === drag.id) { drag = null; canvas.classList.remove('grab'); } };
-  canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
+  box.addEventListener('pointerdown', e => { if (e.button) return; drag = { x: e.clientX, o: off, id: e.pointerId }; box.setPointerCapture(e.pointerId); box.classList.add('grab'); });
+  box.addEventListener('pointermove', e => { if (drag && e.pointerId === drag.id) { const d = drag.o + (e.clientX - drag.x) * .0045; off = .5 * Math.tanh(d / .5); vel = 0; } });
+  const up = e => { if (drag && e.pointerId === drag.id) { drag = null; box.classList.remove('grab'); } };
+  box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up);
 
   /* ---------- disegno: solo quando la sezione e' in vista e qualcosa e' cambiato ---------- */
   const clip = [new THREE.Plane(new THREE.Vector3(0, 1, 0), -FLOOR)], none = [], v = new THREE.Vector3();
@@ -175,9 +176,13 @@ export async function makeCrewCar({ box, canvas, refl, lamp, fx, getS, reduced }
     scene.environmentIntensity = .12 + .3 * on;
     key.position.set(-2.4 + mx * 3, 5.6 - my * 1.2, 3.4);
     car.rotation.y = yaw; car.updateMatrixWorld(true);
-    // riflesso: stessa scena vista da sotto al pavimento, copiata capovolta su una tela a meta' risoluzione
-    halo.visible = false; renderer.clippingPlanes = clip; renderer.render(scene, mir);
-    rx.setTransform(1, 0, 0, -1, 0, refl.height); rx.clearRect(0, 0, refl.width, refl.height); rx.drawImage(canvas, 0, 0, refl.width, refl.height);
+    // riflesso: stessa scena vista da sotto al pavimento, a meta' risoluzione e solo nella fascia visibile, copiata capovolta
+    const u = 1 / renderer.getPixelRatio();
+    halo.visible = false; renderer.clippingPlanes = clip;
+    renderer.setViewport(0, 0, rw * u, rh * u); renderer.setScissor(0, (rh - rb) * u, rw * u, rb * u); renderer.setScissorTest(true);
+    renderer.render(scene, mir);
+    renderer.setScissorTest(false); renderer.setViewport(0, 0, cw, ch);
+    rx.setTransform(1, 0, 0, -1, 0, rb); rx.clearRect(0, 0, rw, rb); rx.drawImage(canvas, 0, canvas.height - rh, rw, rb, 0, 0, rw, rb);
     halo.visible = true; renderer.clippingPlanes = none; renderer.shadowMap.autoUpdate = false; renderer.render(scene, cam); renderer.shadowMap.autoUpdate = true;
     v.copy(LENS).applyMatrix4(car.matrixWorld).project(cam);
     lamp.style.filter = `opacity(${face.toFixed(2)})`; lamp.style.left = (v.x * .5 + .5) * cw - W * PAD.l + 'px'; lamp.style.top = (.5 - v.y * .5) * ch - W * PAD.t + 'px';
@@ -186,6 +191,7 @@ export async function makeCrewCar({ box, canvas, refl, lamp, fx, getS, reduced }
   function frame(now) {
     if (!visible) return;
     requestAnimationFrame(frame);
+    if (getS().step > 1 && getS().n % 2 === 0) return;       // oltre i 150 Hz: sfondo e auto si alternano, un frame ciascuno
     const dt = Math.min(.05, (now - last) / 1000 || .016), raw = now - last; last = now;
     const S = getS(), e = 1 - Math.exp(-dt * 6);
     if (!reduced) { mx += (S.mx - mx) * e; my += (S.my - my) * e; }
@@ -195,7 +201,7 @@ export async function makeCrewCar({ box, canvas, refl, lamp, fx, getS, reduced }
     if (s === sig && !dirty) { slow = 0; return; }
     sig = s; dirty = false; draw();
     // computer in difficolta': meno pixel
-    slow = raw > 30 && raw < 400 ? slow + 1 : Math.max(0, slow - 2);
+    slow = raw > 24 && raw < 250 ? slow + 1 : Math.max(0, slow - 2);
     if (slow > 25 && pr > .8) { pr = Math.max(.8, pr - .25); slow = 0; resize(); }
   }
   try { await renderer.compileAsync(scene, cam); } catch (e) { /* si compila al primo disegno */ }

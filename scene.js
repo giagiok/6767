@@ -16,7 +16,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { makeCar } from './car.js?v=20261222d';
+import { makeCar } from './car.js?v=20261225a';
 
 /* stato condiviso: app.js lo anima con GSAP */
 export const S = {
@@ -29,6 +29,7 @@ export const S = {
   mode: 0,        // 0 = blu (rintracciabili), 1 = fuoco (non rintracciabili)
   page: 0,        // avanzamento della pagina (0..1): l'officina scorre
   mx: 0, my: 0,   // mouse normalizzato (-1..1)
+  n: 0, step: 1,  // contatore dei frame e cadenza (2 = un frame si' e uno no, sugli schermi oltre 150 Hz)
 };
 
 const COL = {
@@ -236,7 +237,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   // la Skyline del configuratore si carica dopo l'intro
   const car = makeCar({ scene, camera, renderer, loader, floorY: FLOOR, small: small() });
   const files = ['nos', 'turbo', 'chip', 'logo'], prog = files.map(() => 0);
-  const load = (n, i) => loader.loadAsync(`models/${n}.glb?v=20261222d`, e => { if (e.total) { prog[i] = e.loaded / e.total; onProgress(prog.reduce((a, b) => a + b) / files.length * .9); } });
+  const load = (n, i) => loader.loadAsync(`models/${n}.glb?v=20261225a`, e => { if (e.total) { prog[i] = e.loaded / e.total; onProgress(prog.reduce((a, b) => a + b) / files.length * .9); } });
   const [gN, gT, gC, gL] = await Promise.all(files.map(load));
 
   /* ---------- sfondo: nero morbido con fumo stratificato in profondita' ----------
@@ -372,7 +373,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     for (const o of ms) {
       (Array.isArray(o.material) ? o.material : [o.material]).forEach(dissolve);
       const h = new THREE.Mesh(o.geometry, prodHoloMat);
-      h.renderOrder = 8; h.frustumCulled = false; o.add(h);
+      h.renderOrder = 8; h.frustumCulled = false; h.raycast = () => {}; o.add(h);
     }
   };
   // contenitore: centra il modello e lo porta a una misura comune
@@ -524,8 +525,23 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
 
   /* ---------- post-processing ---------- */
   // antialiasing reale anche con gli effetti (il canvas da solo lo perde dentro al compositore)
-  const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { samples: small() ? 0 : 4, type: THREE.HalfFloatType }));
-  composer.addPass(new RenderPass(scene, camera));
+  // l'antialiasing serve solo alla scena: si disegna su un bersaglio a parte e gli effetti lavorano su immagini normali
+  // (prima ogni effetto pagava 4 campioni per pixel, a parita' di immagine)
+  const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType }));
+  if (small()) composer.addPass(new RenderPass(scene, camera));
+  else {
+    const ms = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { samples: 4, type: THREE.HalfFloatType });
+    const copy = new ShaderPass({
+      uniforms: { tDiffuse: { value: null } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ gl_FragColor = texture2D(tDiffuse, vUv); }',
+    });
+    const inner = new RenderPass(scene, camera);
+    copy.render = (function (base) { return function (r, write, read, dt, mask) { inner.render(r, null, ms, dt, mask); base.call(this, r, read, ms, dt, mask); }; })(copy.render);
+    copy.setSize = (w, h) => ms.setSize(w, h);
+    copy.needsSwap = false;
+    composer.addPass(copy);
+  }
   // soglia alta: brillano solo fiamme, LED e display, non i riflessi del metallo
   const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), .3, .4, .97);
   composer.addPass(bloom);
@@ -620,17 +636,19 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
       if (o > .01) list.push([o, el]);
     }
     list.sort((a, b) => b[0] - a[0]);
+    glass.enabled = list.length > 0;           // nessuna scheda in vista: il passaggio si salta
     for (let i = 0; i < 2; i++) {
       const it = list[i];
       if (!it) { U.uOp.value[i] = 0; continue; }
       const r = it[1].getBoundingClientRect();
       U.uRect.value[i].set(r.left, innerHeight - r.bottom, r.width, r.height);
-      U.uRad.value[i] = parseFloat(getComputedStyle(it[1]).borderTopLeftRadius) || 30;
+      U.uRad.value[i] = it[1]._rad ||= parseFloat(getComputedStyle(it[1]).borderTopLeftRadius) || 30;
       U.uOp.value[i] = it[0];
     }
   };
 
   function resize() {
+    if (glassEls) for (const el of glassEls) el._rad = 0;
     const w = innerWidth, h = innerHeight;
     camera.aspect = w / h; camera.updateProjectionMatrix();
     renderer.setSize(w, h, false); composer.setSize(w, h);
@@ -728,7 +746,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
       const qp = Math.min(4, Math.max(-1.2, S.q)), f = an.f, wd = an.wide;
       const vhW = an.vw / camera.aspect;
       // dentro il negozio i prodotti scorrono fra loro; prima e dopo seguono la pagina (che scorre di 1 e 0,75 schermi)
-      const qc = Math.min(3, Math.max(0, qp)), pageOff = qp < 0 ? qp : qp > 3 ? (qp - 3) * .75 : 0;
+      const qc = Math.min(3, Math.max(0, qp)), pageOff = qp < 0 ? qp : qp > 3 ? (qp - 3) * .75 + (qp - 3) ** 2 * .4 : 0;
       const slot = (i, dx, dy, dz, s, ry, rx) => ({ x: an.sx + dx, y: an.sy + dy - (i - qc) * vhW * 1.35 + pageOff * vhW, z: dz, s, ry, rx });
       prodU.uMid.value = an.sy; prodU.uBand.value = 2.3 * f; prodU.uSoft.value = 2.4 * f; prodU.uTime.value = time;
       const T = {
@@ -853,37 +871,56 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     // camera: si allarga appena con la velocità (niente tremolio)
     camera.fov = 38 + wSm * 5;
     camera.updateProjectionMatrix();
-    camera.position.x += (mx * .3 - camera.position.x) * .08;
-    camera.position.y += (-my * .18 - camera.position.y) * .08;
+    const ck = 1 - Math.exp(-dt * 5);          // stessa morbidezza a qualsiasi frequenza dello schermo
+    camera.position.x += (mx * .3 - camera.position.x) * ck;
+    camera.position.y += (-my * .18 - camera.position.y) * ck;
     camLook += ((carMix > 0 ? -1.4 * smooth(clamp01(carMix * 2)) : 0) - camLook) * k;
     camera.lookAt(0, camLook, -2);
 
     bloom.strength = .3 + wSm * .1;
     glassRects();
     composer.render(dt);
-    adapt(dt);
+    adapt();
   }
 
   // risoluzione adattiva: se il computer fatica abbassa un po' i pixel, se e' veloce li rialza
   const maxPR = Math.min(devicePixelRatio || 1, 1.5);
-  let pr = maxPR, slowT = 0, fastT = 0;
-  function adapt(dt) {
-    if (dt > 1 / 42) { slowT += dt; fastT = 0; } else if (dt < 1 / 57) { fastT += dt; slowT = 0; } else { slowT = fastT = 0; }
+  let pr = maxPR, top = maxPR, slowT = 0, fastT = 0, lastA = 0, upAt = 0;
+  function adapt() {
+    const now = performance.now(), dt = (now - lastA) / 1000; lastA = now;
+    if (dt > .25) return;                      // scheda in secondo piano o caricamento: non e' lentezza
+    if (dt > 1 / 45) { slowT += dt; fastT = 0; } else if (dt < 1 / 57) { fastT += dt; slowT = Math.max(0, slowT - dt); }
     let np = pr;
-    if (slowT > 1.2) { np = Math.max(.7, pr - .15); slowT = 0; }
-    else if (fastT > 4 && pr < maxPR) { np = Math.min(maxPR, pr + .1); fastT = 0; }
+    if (slowT > 1.2) { if (now - upAt < 12000) top = Math.max(.7, pr - .15); np = Math.max(.7, pr - .15); slowT = 0; }   // se rialzare non ha retto, non ci si riprova
+    else if (fastT > 4 && pr < top) { np = Math.min(top, pr + .15); fastT = 0; upAt = now; }
     if (np !== pr) { pr = np; renderer.setPixelRatio(pr); composer.setPixelRatio(pr); resize(); }
+  }
+
+  // cadenza regolare: oltre i 150 Hz (es. 240) la scena si disegna un frame si' e uno no, sempre con lo stesso passo;
+  // nei reclutamenti, dove dietro c'e' solo fumo lento, bastano circa 60 immagini al secondo
+  const gaps = []; let tPrev = 0, hz = 60;
+  function tick(now) {
+    S.n++;
+    const gap = now - tPrev; tPrev = now;
+    if (gap > 1 && gap < 100) {
+      gaps.push(gap);
+      if (gaps.length === 90) { gaps.sort((a, b) => a - b); hz = Math.max(hz * .5, 1000 / gaps[22]); gaps.length = 0; S.step = hz > 150 ? 2 : 1; }
+    }
+    const calm = S.q > 3.98 && qs > 3.95 && car.mix === 0 && glitch < .02 && (S.mode === 0 || S.mode === 1);
+    const every = calm ? Math.max(S.step, S.step * Math.floor(hz / 58 / S.step)) : S.step;
+    if (S.n % every === 0) frame();
   }
 
   // riflessi dell'officina e shader pronti PRIMA di mostrare il sito: niente scatti dopo
 
   try { await Promise.race([renderer.compileAsync(scene, camera), new Promise(r => setTimeout(r, 5000))]); } catch (e) { renderer.compile(scene, camera); }
   onProgress(1);
-  renderer.setAnimationLoop(frame);
+  renderer.setAnimationLoop(tick);
   // la Skyline si carica a intro finita, quando il browser e' libero (l'intro non deve rallentare)
   setTimeout(() => (window.requestIdleCallback || (f => setTimeout(f, 1)))(() => car.load(), { timeout: 3000 }), 4200);
 
-  const pickRay = new THREE.Raycaster(), pickV = new THREE.Vector2(), tipV = new THREE.Vector3();
+  const pickRay = new THREE.Raycaster(), pickV = new THREE.Vector2(), tipV = new THREE.Vector3(), pickR = new THREE.Ray(), pickM = new THREE.Matrix4();
+  let pickBoxes = null;
   return {
     S,
     pop() { pops = 4; },
@@ -906,10 +943,16 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
       return { x: (tipV.x * .5 + .5) * innerWidth, y: (-tipV.y * .5 + .5) * innerHeight };
     },
     // il puntatore e' sopra il turbo dell'Antilag? (per smontarlo/rimontarlo con un clic)
-    pickTurbo(x, y) {
+    // quick = solo per il cursore: prova gli ingombri dei pezzi invece di tutti i triangoli (costava un frame a ogni movimento)
+    pickTurbo(x, y, quick) {
       if (!turbo.visible || car.mix > .05 || Math.abs(S.q - 1) > .45) return false;
       pickRay.setFromCamera(pickV.set(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1), camera);
-      return pickRay.intersectObject(turbo, true).length > 0;
+      if (!quick) return pickRay.intersectObject(turbo, true).length > 0;
+      if (!pickBoxes) {
+        pickBoxes = [];
+        turbo.traverse(o => { if (o.isMesh && o.material !== prodHoloMat) { o.geometry.computeBoundingBox(); pickBoxes.push(o); } });
+      }
+      return pickBoxes.some(o => pickR.copy(pickRay.ray).applyMatrix4(pickM.copy(o.matrixWorld).invert()).intersectsBox(o.geometry.boundingBox));
     },
     // posizione e misura del logo 3D sullo schermo (per il passaggio dall'intro alla pagina)
     logoRect() {

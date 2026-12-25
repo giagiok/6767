@@ -725,7 +725,8 @@ html.lg .panel .glint { display: none; }
 
 
 /* ===== RECLUTAMENTO: scheda in vetro come i prodotti ===== */
-#crewZone { position: relative; overflow: clip; display: flex; flex-direction: column; }
+/* solo i lati si tagliano: in alto l'auto (e il suo alone) puo' uscire dalla sezione */
+#crewZone { position: relative; overflow-x: clip; overflow-y: visible; display: flex; flex-direction: column; }
 .crew { width: 100%; }
 .crew-car { order: 1; }   /* schermi stretti: l'auto sta sotto al modulo */
 .crew { position: relative; z-index: 1; padding: 7.5rem var(--pad) 7rem; }
@@ -812,7 +813,9 @@ body.red .cc-lit { filter: brightness(.88) contrast(1.06) hue-rotate(160deg) sat
 body.red .cc-refl img { filter: brightness(.5) blur(3px) hue-rotate(160deg) saturate(1.25); }
 body.glitch .crew-car { animation: glitch-ui .5s steps(1, end) both; }
 @media (min-width: 1200px) {   /* il muso passa dietro al vetro della scheda */
-  .crew-car { position: absolute; right: 0; bottom: 8.5rem; margin: 0; width: min(100vw - 860px + var(--pad) + 4.5rem, 99svh * .767); }
+  /* la sezione e' sempre alta abbastanza da contenere tutta l'auto, anche sugli schermi alti */
+  #crewZone { --cw: min(100vw - 860px + var(--pad) + 4.5rem, 99svh * .767); min-height: calc(var(--cw) * 1.3032 + 13.5rem); justify-content: center; }
+  .crew-car { position: absolute; right: 0; bottom: 8.5rem; margin: 0; width: var(--cw); }
 }
 @media (max-width: 640px) {
   .crew { padding-top: 6rem; padding-bottom: 5rem; }
@@ -828,7 +831,8 @@ body.in-crew .h-bot { opacity: 0; }
 .cc-move { opacity: 1; }
 .crew-car canvas { position: absolute; inset: auto; max-width: none; opacity: 0; transition: opacity .6s; }
 .crew-car.is3d canvas { opacity: 1; }
-.crew-car .cc-3d { pointer-events: auto; cursor: grab; touch-action: pan-y; }
-.crew-car .cc-3d.grab { cursor: grabbing; }
+.crew-car.is3d { pointer-events: auto; cursor: grab; touch-action: pan-y; }
+.crew-car.is3d.grab { cursor: grabbing; }
+.crew-car > * { pointer-events: none; }
 .crew-car .cc-refl { overflow: visible; transform: none; filter: brightness(.55) blur(2.5px);
-  -webkit-mask: linear-gradient(180deg, transparent 72%, rgba(0, 0, 0, .75) 80%, transparent 97%); mask: linear-gradient(180deg, transparent 72%, rgba(0, 0, 0, .75) 80%, transparent 97%); }
+  -webkit-mask: linear-gradient(180deg, transparent 6.7%, rgba(0, 0, 0, .75) 33.3%, transparent 90%); mask: linear-gradient(180deg, transparent 6.7%, rgba(0, 0, 0, .75) 33.3%, transparent 90%); }
