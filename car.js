@@ -510,7 +510,7 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
     Red: ['paint', .6, .5], Peg: ['paint', .5, .9], Yellow: ['grime', 1.2, .5],
   };
   let shopTex = null;
-  const loadPark = () => loader.loadAsync('models/workshop.glb?v=20261225b').then(async g => {
+  const loadPark = () => loader.loadAsync('models/workshop.glb?v=20261226a').then(async g => {
     shopTex = shopTex || await shopTexturesAsync();
     park = g.scene;
     const made = {};
@@ -574,7 +574,7 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
   const loader = sharedLoader || new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/libs/draco/gltf/'));
   let loading = false, shadowM = null;
   let parkP = null;
-  const startLoad = () => { if (loading) return; loading = true; parkP = loadPark(); loader.loadAsync('models/skyline.glb?v=20261225b').then(g => {
+  const startLoad = () => { if (loading) return; loading = true; parkP = loadPark(); loader.loadAsync('models/skyline.glb?v=20261226a').then(g => {
     const car = g.scene;
     holder.add(car);
     car.add(makePlate());

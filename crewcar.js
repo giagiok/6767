@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 
-const V = '20261225b';
+const V = '20261226a';
 // camera della foto, in frazioni della larghezza del riquadro .crew-car
 const CAM = { y: 1.33695, z: 6.4085, pitch: .159451, f: 6.01256, px: 1.006, py: .67363 };
 const FLOOR = .078;                                   // piano del riflesso, appena sotto allo splitter

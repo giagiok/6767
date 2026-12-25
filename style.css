@@ -202,7 +202,7 @@ html.anim #title { visibility: hidden; }
 .scroll-cue { position: absolute; left: 50%; bottom: 2.4rem; translate: -50% 0; margin: 0; display: grid; justify-items: center; gap: .7rem; font-size: .62rem; color: var(--mute); }
 .scroll-cue i { width: 1px; height: 44px; background: linear-gradient(var(--acc), transparent); position: relative; overflow: hidden; }
 .scroll-cue i::after { content: ''; position: absolute; left: 0; top: -40%; width: 1px; height: 40%; background: #fff; animation: cue 1.8s var(--ease) infinite; }
-@keyframes cue { to { top: 110%; } }
+@keyframes cue { to { transform: translateY(375%); } }
 #heroZone { padding-bottom: 22vh; }   /* spazio per la vista esplosa del turbo */
 @media (max-aspect-ratio: 21/20) { .hero { justify-content: flex-start; padding-top: 8rem; } }
 
@@ -226,7 +226,7 @@ html.anim #title { visibility: hidden; }
 .mode::before { content: ''; position: absolute; top: 4px; bottom: 4px; left: 0; width: var(--w, 50%); transform: translateX(var(--x, 0));
   background: linear-gradient(100deg, color-mix(in srgb, var(--acc) 80%, #000), var(--acc) 45%, color-mix(in srgb, var(--acc) 70%, #fff) 50%, var(--acc) 56%, color-mix(in srgb, var(--acc) 80%, #000));
   background-size: 260% 100%; box-shadow: 0 0 22px -4px var(--acc), 0 0 0 1px color-mix(in srgb, var(--acc) 50%, #fff) inset;
-  transition: transform .55s var(--ease), width .55s var(--ease); animation: modeShine 3.2s linear infinite; }
+  transition: transform .55s var(--ease), width .55s var(--ease); animation: modeShine 3.2s steps(120) infinite; }
 @keyframes modeShine { from { background-position: 130% 0; } to { background-position: -130% 0; } }
 .stage { position: relative; display: grid; align-items: center; min-height: 0; }
 .panel { grid-area: 1 / 1; max-width: min(600px, 40vw); margin-left: clamp(0px, 6vw, 150px); }
@@ -543,7 +543,7 @@ html.turbo-hover, html.turbo-hover * { cursor: pointer; }
   -webkit-mask: linear-gradient(90deg, #000 55%, transparent); mask: linear-gradient(90deg, #000 55%, transparent); }
 .sep-line b { position: absolute; top: 1px; left: 0; width: 7px; height: 7px; border-radius: 50%; background: #fff; box-shadow: 0 0 12px var(--acc2), 0 0 24px var(--acc);
   animation: sepScan 2.6s cubic-bezier(.6, 0, .4, 1) infinite; }
-@keyframes sepScan { from { left: 0; } to { left: 60%; } }
+@keyframes sepScan { from { transform: none; } to { transform: translateX(min(42vw, 540px)); } }
 @media (max-aspect-ratio: 21/20) { .sep { margin-left: 0; } }
 
 /* ===== descrizioni dei prodotti: vetro "liquid glass" ===== */
@@ -624,7 +624,7 @@ html.turbo-hover, html.turbo-hover * { cursor: pointer; }
 .panel::before { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1.5px; pointer-events: none; z-index: 1;
   background: conic-gradient(from var(--gl-a), rgba(255, 255, 255, .5), rgba(255, 255, 255, .05) 22%, rgba(140, 180, 255, .1) 45%, rgba(255, 255, 255, .45) 52%, rgba(255, 255, 255, .05) 75%, rgba(255, 255, 255, .5));
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
-  animation: glSpin 9s linear infinite; }
+  animation: glSpin 9s steps(270) infinite; }
 @keyframes glSpin { to { --gl-a: 360deg; } }
 /* ombra morbida staccata sotto il vetro (come "button-shadow") */
 .panel::after { content: ''; position: absolute; left: 6%; right: 6%; bottom: -22px; height: 40px; z-index: -1; border-radius: 50%;
@@ -696,7 +696,7 @@ body.glitch .crew > .crew-t { animation: none; }
 /* bordo a gradiente che ruota lentamente */
 #cfg .cfg-in::before { display: block; content: ''; position: absolute; inset: 0; width: auto; height: auto; top: 0; left: 0; border-radius: inherit; padding: 1.5px; z-index: 6; pointer-events: none; clip-path: none;
   background: conic-gradient(from var(--gl-a), rgba(255, 255, 255, .55), rgba(255, 255, 255, .05) 22%, color-mix(in srgb, var(--acc2) 35%, transparent) 45%, rgba(255, 255, 255, .5) 52%, rgba(255, 255, 255, .05) 75%, rgba(255, 255, 255, .55));
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: glSpin 9s linear infinite; }
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: glSpin 9s steps(270) infinite; }
 /* riflesso che scorre sul vetro */
 #cfg .cfg-in::after { left: -40%; top: -50%; bottom: -50%; width: 30%; z-index: 5; border-radius: 0; box-shadow: none; opacity: 1;
   background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .07) 45%, rgba(255, 255, 255, .14) 50%, rgba(255, 255, 255, .07) 55%, transparent);
@@ -737,7 +737,7 @@ html.lg .panel .glint { display: none; }
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 -1px 0 rgba(255, 255, 255, .18), inset 0 22px 30px -24px rgba(255, 255, 255, .3), 0 30px 60px -24px rgba(0, 0, 0, .8); }
 .crew-panel::before { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1.5px; pointer-events: none;
   background: conic-gradient(from var(--gl-a), rgba(255, 255, 255, .5), rgba(255, 255, 255, .05) 22%, color-mix(in srgb, var(--acc2) 30%, transparent) 45%, rgba(255, 255, 255, .45) 52%, rgba(255, 255, 255, .05) 75%, rgba(255, 255, 255, .5));
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: glSpin 9s linear infinite; }
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: glSpin 9s steps(270) infinite; }
 .crew-panel .p-idx { margin-bottom: 1.1rem; }
 
 /* ruoli: stesso selettore inclinato di "Rintracciabili / Non rintracciabili" */
@@ -836,3 +836,6 @@ body.in-crew .h-bot { opacity: 0; }
 .crew-car > * { pointer-events: none; }
 .crew-car .cc-refl { overflow: visible; transform: none; filter: brightness(.55) blur(2.5px);
   -webkit-mask: linear-gradient(180deg, transparent 6.7%, rgba(0, 0, 0, .75) 33.3%, transparent 90%); mask: linear-gradient(180deg, transparent 6.7%, rgba(0, 0, 0, .75) 33.3%, transparent 90%); }
+
+/* fuori dallo schermo: animazioni ferme (vedi setupMotion) */
+.still, .still *, .still::before, .still::after, .still *::before, .still *::after { animation-play-state: paused !important; }

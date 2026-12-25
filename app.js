@@ -460,7 +460,7 @@ const crewFx = { on: ANIM ? 0 : 1, flash: 0, turn: 0 };
 const crewVars = () => { const s = $('#crewCar').style; s.setProperty('--on', crewFx.on); s.setProperty('--flash', crewFx.flash); };
 let crewP = null;
 function loadCrewCar() {
-  return crewP ||= import('./crewcar.js?v=20261225b').then(m => m.makeCrewCar({
+  return crewP ||= import('./crewcar.js?v=20261226a').then(m => m.makeCrewCar({
     box: $('#crewCar'), canvas: $('#crew3d'), refl: $('#crewRefl'), lamp: $('.cc-lamp'), fx: crewFx, getS: () => S, reduced: RM,
   })).then(c => { $('#crewCar').classList.add('is3d'); return c; }).catch(e => {
     console.warn('Auto 3D non disponibile, resta la foto', e);
@@ -502,7 +502,7 @@ function setSection(code, tag) {
 const pre = { p: 0, target: 0 };
 async function loadScene() {
   try {
-    const mod = await import('./scene.js?v=20261225b');
+    const mod = await import('./scene.js?v=20261226a');
     Object.assign(mod.S, { mode: S.mode, assemble: ANIM ? 0 : 1, q: S.q });
     S = mod.S;
     scene = await mod.initScene($('#gl'), { reduced: RM, onProgress: f => { pre.target = f; } });
@@ -649,6 +649,9 @@ function splitChrome(el) {
 
 let shopST = null, titleChars = [];
 function setupMotion() {
+  /* le animazioni CSS infinite girano solo per cio' che si vede (prima lavoravano tutte, sempre) */
+  const seen = new IntersectionObserver(es => es.forEach(e => e.target.classList.toggle('still', !e.isIntersecting)));
+  requestAnimationFrame(() => $$('.panel, .sep, .crew-panel, .crew-car, .scroll-cue').forEach(el => seen.observe(el)));
   $$('.mag').forEach(magnetic);
   addEventListener('pointermove', e => {
     if (e.pointerType === 'touch') return;
@@ -773,6 +776,7 @@ function setupMotion() {
         const dd = i - qc, vis = hide ? 0 : Math.max(0, 1 - Math.abs(dd) * 1.7);
         el.style.opacity = vis.toFixed(3);
         el.style.visibility = vis > .01 ? 'visible' : 'hidden';
+        el.classList.toggle('still', vis <= .01);
         if (vis > .01) el.style.translate = `0 ${(dd * 135 + off).toFixed(3)}vh`;
         if (a && i === 0) {
           const w = teleW, h = teleH;
@@ -790,7 +794,7 @@ function setupMotion() {
       if (turboTip.dataset.t !== t) { turboTip.dataset.t = t; turboTip.lastElementChild.textContent = t; }
     } else turboTip.style.opacity = 0;
     if (Math.abs(S.q - 1) > .55 && S.turboOpen) S.turboOpen = 0;     // lasciando l'Antilag il turbo si rimonta
-    S.page = Math.min(1, Math.max(0, scrollY / maxY));   // l'officina scorre con la pagina
+    S.maxY = maxY; S.page = Math.min(1, Math.max(0, scrollY / maxY));   // l'officina scorre con la pagina
     if (S.q < -.5) setSection('SEZ.A/00', 'Performance division');
     else if (S.q < 3.5) { const i = Math.max(0, Math.min(3, Math.round(S.q))); setSection(`SEZ.B/${pad2(i + 1)}`, P[i].name); }
     else setSection('SEZ.C/05', 'Reclutamento');

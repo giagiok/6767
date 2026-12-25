@@ -16,7 +16,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { makeCar } from './car.js?v=20261225b';
+import { makeCar } from './car.js?v=20261226a';
 
 /* stato condiviso: app.js lo anima con GSAP */
 export const S = {
@@ -238,7 +238,9 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   /* Riscaldamento: ogni materiale viene compilato e disegnato una volta, uno per volta, in un'immagine minuscola nascosta.
      Il bersaglio deve essere dello stesso tipo di quello vero: gli shader per lo schermo sono una variante diversa, e
      alla prima comparsa di un prodotto il sito si bloccava per ricompilarli. shown = gruppi da tenere accesi (contano le loro luci) */
-  const warmRT = new THREE.WebGLRenderTarget(64, 64, { samples: small() ? 0 : 4, type: THREE.HalfFloatType });
+  // formato compatto per il bersaglio con antialias: meta' memoria da muovere, stessa resa (la trasparenza finale non serve)
+  const msOpt = { samples: 4, format: THREE.RGBFormat, type: THREE.UnsignedInt101111Type };
+  const warmRT = new THREE.WebGLRenderTarget(64, 64, small() ? { type: THREE.HalfFloatType } : msOpt);
   // ogni pezzo aspetta un momento in cui non si scorre e non si muove il mouse (non piu' di 2 secondi; subito se si apre il configuratore)
   let live = false, lastMove = 0;
   for (const ev of ['pointermove', 'wheel', 'touchmove', 'keydown']) addEventListener(ev, () => { lastMove = performance.now(); }, { passive: true });
@@ -274,7 +276,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   }
   const car = makeCar({ scene, camera, renderer, loader, floorY: FLOOR, small: small(), warm });
   const files = ['nos', 'turbo', 'chip', 'logo'], prog = files.map(() => 0);
-  const load = (n, i) => loader.loadAsync(`models/${n}.glb?v=20261225b`, e => { if (e.total) { prog[i] = e.loaded / e.total; onProgress(prog.reduce((a, b) => a + b) / files.length * .9); } });
+  const load = (n, i) => loader.loadAsync(`models/${n}.glb?v=20261226a`, e => { if (e.total) { prog[i] = e.loaded / e.total; onProgress(prog.reduce((a, b) => a + b) / files.length * .9); } });
   const [gN, gT, gC, gL] = await Promise.all(files.map(load));
 
   /* ---------- sfondo: nero morbido con fumo stratificato in profondita' ----------
@@ -582,21 +584,23 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   // antialiasing reale anche con gli effetti (il canvas da solo lo perde dentro al compositore)
   // l'antialiasing serve solo alla scena: si disegna su un bersaglio a parte e gli effetti lavorano su immagini normali
   // (prima ogni effetto pagava 4 campioni per pixel, a parita' di immagine)
-  const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType }));
-  if (small()) composer.addPass(new RenderPass(scene, camera));
-  else {
-    const ms = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { samples: 4, type: THREE.HalfFloatType });
+  const makeComposer = () => {
+    const c = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }));
+    if (small()) { c.addPass(new RenderPass(scene, camera)); return c; }
+    const ms = new THREE.WebGLRenderTarget(4, 4, msOpt);
     const copy = new ShaderPass({
       uniforms: { tDiffuse: { value: null } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ gl_FragColor = texture2D(tDiffuse, vUv); }',
+      fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ gl_FragColor = vec4(texture2D(tDiffuse, vUv).rgb, 1.); }',
     });
     const inner = new RenderPass(scene, camera);
     copy.render = (function (base) { return function (r, write, read, dt, mask) { inner.render(r, null, ms, dt, mask); base.call(this, r, read, ms, dt, mask); }; })(copy.render);
     copy.setSize = (w, h) => ms.setSize(w, h);
     copy.needsSwap = false;
-    composer.addPass(copy);
-  }
+    c.addPass(copy);
+    return c;
+  };
+  const composer = makeComposer();
   // soglia alta: brillano solo fiamme, LED e display, non i riflessi del metallo
   const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), .3, .4, .97);
   composer.addPass(bloom);
@@ -681,6 +685,12 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   });
   composer.addPass(glass);
   composer.addPass(grade);
+  // versione leggera degli stessi effetti, usata solo mentre la pagina corre veloce (l'occhio non distingue i dettagli in movimento):
+  // cosi' il 3D resta in sincrono con le schede; appena si rallenta torna la piena nitidezza. Grana e bordi finali restano a piena risoluzione
+  const LO = .68, composerLo = makeComposer();
+  const bloomLo = new UnrealBloomPass(new THREE.Vector2(512, 512), .3, .4, .97), glassLo = new ShaderPass(glass.material);
+  composerLo.addPass(bloomLo); composerLo.addPass(new OutputPass()); composerLo.addPass(glassLo); composerLo.addPass(new ShaderPass(grade.material));
+  let fast = false, fastAt = -1e9, lastPage = 0, lastPT = 0;
   let glassEls = null;
   const glassRects = () => {
     if (!glassEls) { glassEls = [...document.querySelectorAll('.panel')]; if (!glassEls.length) { glassEls = null; return; } }
@@ -706,7 +716,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     if (glassEls) for (const el of glassEls) el._rad = 0;
     const w = innerWidth, h = innerHeight;
     camera.aspect = w / h; camera.updateProjectionMatrix();
-    renderer.setSize(w, h, false); composer.setSize(w, h);
+    renderer.setSize(w, h, false); composer.setSize(w, h); composerLo.setPixelRatio(renderer.getPixelRatio() * LO); composerLo.setSize(w, h);
     { const q = renderer.getPixelRatio() / 2; smokeRT.setSize(Math.ceil(w * q), Math.ceil(h * q)); }
     bloom.resolution.set(w / 2, h / 2);
     grade.uniforms.uRes.value.set(w, h);
@@ -933,10 +943,11 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     camLook += ((carMix > 0 ? -1.4 * smooth(clamp01(carMix * 2)) : 0) - camLook) * k;
     camera.lookAt(0, camLook, -2);
 
-    bloom.strength = .3 + wSm * .1;
+    bloom.strength = bloomLo.strength = .3 + wSm * .1;
     glassRects();
     camera.updateMatrixWorld(); drawSmoke(carMix > 0);
-    composer.render(dt);
+    glassLo.enabled = glass.enabled;
+    (fast ? composerLo : composer).render(dt);
     adapt();
   }
 
@@ -970,8 +981,12 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
         S.step = Math.min(most, base + extra); gaps.length = 0;
       }
     }
+    // scorrimento veloce (oltre circa mezzo schermo al secondo)
+    const pg = S.page * (S.maxY || 1), v = Math.abs(pg - lastPage) / Math.max(1, now - lastPT) * 1000; lastPage = pg; lastPT = now;
+    if (v > innerHeight * .5) fastAt = now;
+    fast = now - fastAt < 140;
     const calm = S.q > 3.98 && qs > 3.95 && car.mix === 0 && glitch < .02 && (S.mode === 0 || S.mode === 1);
-    const every = calm ? Math.max(S.step, S.step * Math.floor(hz / 58 / S.step)) : S.step;
+    const every = fast ? (hz > 150 && extra ? 2 : 1) : calm ? Math.max(S.step, S.step * Math.floor(hz / 58 / S.step)) : S.step;
     if (S.n % every === 0) frame();
   }
 
@@ -980,6 +995,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   const prodRoots = [bottle, turbo, wheel, logo];
   try { for (const o of prodRoots) await warm(o, []); } catch (e) { console.warn('Preparazione shader', e); }
   onProgress(1);
+  for (const f of [true, false]) { fast = f; frame(); }        // tutti i passaggi provati una volta dietro al preloader
   live = true;
   renderer.setAnimationLoop(tick);
   // la Skyline si carica a intro finita, quando il browser e' libero (l'intro non deve rallentare)
