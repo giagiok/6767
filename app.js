@@ -460,7 +460,7 @@ const crewFx = { on: ANIM ? 0 : 1, flash: 0, turn: 0 };
 const crewVars = () => { const s = $('#crewCar').style; s.setProperty('--on', crewFx.on); s.setProperty('--flash', crewFx.flash); };
 let crewP = null;
 function loadCrewCar() {
-  return crewP ||= import('./crewcar.js?v=20261225a').then(m => m.makeCrewCar({
+  return crewP ||= import('./crewcar.js?v=20261225b').then(m => m.makeCrewCar({
     box: $('#crewCar'), canvas: $('#crew3d'), refl: $('#crewRefl'), lamp: $('.cc-lamp'), fx: crewFx, getS: () => S, reduced: RM,
   })).then(c => { $('#crewCar').classList.add('is3d'); return c; }).catch(e => {
     console.warn('Auto 3D non disponibile, resta la foto', e);
@@ -502,7 +502,7 @@ function setSection(code, tag) {
 const pre = { p: 0, target: 0 };
 async function loadScene() {
   try {
-    const mod = await import('./scene.js?v=20261225a');
+    const mod = await import('./scene.js?v=20261225b');
     Object.assign(mod.S, { mode: S.mode, assemble: ANIM ? 0 : 1, q: S.q });
     S = mod.S;
     scene = await mod.initScene($('#gl'), { reduced: RM, onProgress: f => { pre.target = f; } });

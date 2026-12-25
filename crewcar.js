@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 
-const V = '20261225a';
+const V = '20261225b';
 // camera della foto, in frazioni della larghezza del riquadro .crew-car
 const CAM = { y: 1.33695, z: 6.4085, pitch: .159451, f: 6.01256, px: 1.006, py: .67363 };
 const FLOOR = .078;                                   // piano del riflesso, appena sotto allo splitter
@@ -191,7 +191,7 @@ export async function makeCrewCar({ box, canvas, refl, lamp, fx, getS, reduced }
   function frame(now) {
     if (!visible) return;
     requestAnimationFrame(frame);
-    if (getS().step > 1 && getS().n % 2 === 0) return;       // oltre i 150 Hz: sfondo e auto si alternano, un frame ciascuno
+    if (getS().step > 1 && getS().n % getS().step !== 1) return;       // oltre i 150 Hz: sfondo e auto si alternano, un frame ciascuno
     const dt = Math.min(.05, (now - last) / 1000 || .016), raw = now - last; last = now;
     const S = getS(), e = 1 - Math.exp(-dt * 6);
     if (!reduced) { mx += (S.mx - mx) * e; my += (S.my - my) * e; }

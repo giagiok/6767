@@ -203,6 +203,7 @@ function flameColors(hex) {
 }
 
 /* ---------- texture dell'officina, generate al caricamento (colore + ruvidita' + rilievo, tutte ripetibili) ---------- */
+/* solo calcolo, niente THREE ne' pagina: gira in un Worker (sul sito bloccava tutto per quasi mezzo secondo) */
 function shopTextures() {
   const hash = (i, j, sd) => {
     let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(sd + 1, 1442695041);
@@ -239,15 +240,7 @@ function shopTextures() {
       const l = Math.hypot(dx, dy, 1);
       nor[i * 4] = (-dx / l * .5 + .5) * 255; nor[i * 4 + 1] = (dy / l * .5 + .5) * 255; nor[i * 4 + 2] = (1 / l * .5 + .5) * 255; nor[i * 4 + 3] = 255;
     }
-    const tex = (data, srgb) => {
-      const c = document.createElement('canvas'); c.width = c.height = N;
-      c.getContext('2d').putImageData(new ImageData(data, N, N), 0, 0);
-      const t = new THREE.CanvasTexture(c);
-      t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
-      t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-      return t;
-    };
-    return { map: tex(col, true), roughnessMap: tex(rou, false), normalMap: tex(nor, false) };
+    return { N, map: col, roughnessMap: rou, normalMap: nor };
   };
   const g = (o, v) => { o.c[0] = o.c[1] = o.c[2] = Math.min(1, Math.max(0, v)); };
   return {
@@ -315,6 +308,29 @@ function shopTextures() {
   };
 }
 
+function shopTexturesAsync() {
+  const wrap = raw => {
+    const out = {};
+    for (const [k, s] of Object.entries(raw)) {
+      out[k] = {};
+      for (const m of ['map', 'roughnessMap', 'normalMap']) {
+        const t = new THREE.DataTexture(new Uint8Array(s[m].buffer), s.N, s.N);
+        t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.flipY = true;
+        t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;
+        t.colorSpace = m === 'map' ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.needsUpdate = true;
+        out[k][m] = t;
+      }
+    }
+    return out;
+  };
+  return new Promise((ok, no) => {
+    const url = URL.createObjectURL(new Blob([shopTextures.toString() + ';const r=shopTextures();postMessage(r,Object.values(r).flatMap(s=>[s.map.buffer,s.roughnessMap.buffer,s.normalMap.buffer]))'], { type: 'text/javascript' }));
+    const w = new Worker(url), end = () => { w.terminate(); URL.revokeObjectURL(url); };
+    w.onmessage = e => { end(); ok(e.data); };
+    w.onerror = e => { end(); no(e); };
+  }).catch(() => shopTextures()).then(wrap);
+}
+
 // coordinate di texture "a scatola" (dalla posizione e dalla normale): servono ai pezzi costruiti in Blender senza UV
 function boxUV(geo, tile) {
   const p = geo.attributes.position, n = geo.attributes.normal;
@@ -360,7 +376,7 @@ function makePlate() {
 }
 
 const HRED = new THREE.Color('#ff2a1c'), HRED2 = new THREE.Color('#ff5c50');
-export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY, small }) {
+export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY, small, warm }) {
   const root = new THREE.Group();
   root.visible = false;
   scene.add(root);
@@ -494,12 +510,12 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
     Red: ['paint', .6, .5], Peg: ['paint', .5, .9], Yellow: ['grime', 1.2, .5],
   };
   let shopTex = null;
-  const loadPark = () => loader.loadAsync('models/workshop.glb?v=20261225a').then(g => {
+  const loadPark = () => loader.loadAsync('models/workshop.glb?v=20261225b').then(async g => {
+    shopTex = shopTex || await shopTexturesAsync();
     park = g.scene;
     const made = {};
     const meshes = [];
     park.traverse(o => { if (o.isMesh) meshes.push(o); });
-    shopTex = shopTex || shopTextures();
     for (const o of meshes) {
       const n = o.material.name, L = PLOOK[n], T = TEXOF[n];
       if (T) boxUV(o.geometry, T[1]);
@@ -558,7 +574,7 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
   const loader = sharedLoader || new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/libs/draco/gltf/'));
   let loading = false, shadowM = null;
   let parkP = null;
-  const startLoad = () => { if (loading) return; loading = true; parkP = loadPark(); loader.loadAsync('models/skyline.glb?v=20261225a').then(g => {
+  const startLoad = () => { if (loading) return; loading = true; parkP = loadPark(); loader.loadAsync('models/skyline.glb?v=20261225b').then(g => {
     const car = g.scene;
     holder.add(car);
     car.add(makePlate());
@@ -639,11 +655,9 @@ export function makeCar({ scene, camera, renderer, loader: sharedLoader, floorY,
     sh.rotation.x = -Math.PI / 2; sh.position.y = .012; sh.renderOrder = 2; car.add(sh);
     // shader compilati subito (auto reale + ologramma + fiamme): al clic non c'e' nessuno scatto
     parkP.finally(() => {
-      placement(); root.visible = true; holos.forEach(h => { h.visible = true; });
-      parkU.uRad.value = parkU.uHoloR.value = 1e4;            // tutto visibile per compilare gli shader
+      placement();
       const done = () => { root.visible = false; holos.forEach(h => { h.visible = false; }); holoOn = false; parkU.uRad.value = parkU.uHoloR.value = 0; ready = true; };
-      const comp = renderer.compileAsync ? renderer.compileAsync(root, camera, scene) : Promise.resolve(renderer.compile(root, camera, scene));
-      Promise.race([comp, new Promise(r => setTimeout(r, 4000))]).then(done, done);
+      warm(root).then(done, done);       // un materiale per volta: nessun blocco mentre si naviga
     });
   }).catch(e => console.warn('Skyline non disponibile', e)); };
 

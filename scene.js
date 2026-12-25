@@ -16,7 +16,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { makeCar } from './car.js?v=20261225a';
+import { makeCar } from './car.js?v=20261225b';
 
 /* stato condiviso: app.js lo anima con GSAP */
 export const S = {
@@ -235,9 +235,46 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
   const loader = new GLTFLoader().setDRACOLoader(draco);
   const FLOOR = -6;
   // la Skyline del configuratore si carica dopo l'intro
-  const car = makeCar({ scene, camera, renderer, loader, floorY: FLOOR, small: small() });
+  /* Riscaldamento: ogni materiale viene compilato e disegnato una volta, uno per volta, in un'immagine minuscola nascosta.
+     Il bersaglio deve essere dello stesso tipo di quello vero: gli shader per lo schermo sono una variante diversa, e
+     alla prima comparsa di un prodotto il sito si bloccava per ricompilarli. shown = gruppi da tenere accesi (contano le loro luci) */
+  const warmRT = new THREE.WebGLRenderTarget(64, 64, { samples: small() ? 0 : 4, type: THREE.HalfFloatType });
+  // ogni pezzo aspetta un momento in cui non si scorre e non si muove il mouse (non piu' di 2 secondi; subito se si apre il configuratore)
+  let live = false, lastMove = 0;
+  for (const ev of ['pointermove', 'wheel', 'touchmove', 'keydown']) addEventListener(ev, () => { lastMove = performance.now(); }, { passive: true });
+  const pause = async () => {
+    const t0 = performance.now();
+    do await new Promise(r => setTimeout(r, 12));
+    while (live && !document.body.classList.contains('cfg-on') && performance.now() - t0 < 2000 && (S.warp > .01 || performance.now() - lastMove < 350));
+  };
+  async function warm(root, shown = [root]) {
+    const seen = new Set(), list = [];
+    root.traverse(o => {
+      if (!o.material) return;
+      const k = [].concat(o.material).map(m => m.uuid).join() + Object.keys(o.geometry.attributes).join();
+      if (!seen.has(k)) { seen.add(k); list.push(o); }
+    });
+    const cam = camera.clone(); cam.layers.set(5);
+    const run = (o, fn) => {
+      const back = [];
+      for (const s of [o, ...shown]) for (let p = s; p; p = p.parent) { back.push([p, p.visible]); p.visible = true; }
+      const lights = []; scene.traverse(l => { if (l.isLight) { lights.push(l); l.layers.enable(5); } });
+      const fc = o.frustumCulled; o.frustumCulled = false; o.layers.enable(5);
+      const rt = renderer.getRenderTarget(); renderer.setRenderTarget(warmRT);
+      try { return fn(); } finally {
+        renderer.setRenderTarget(rt); o.frustumCulled = fc; o.layers.disable(5); lights.forEach(l => l.layers.disable(5));
+        while (back.length) { const [p, v] = back.pop(); p.visible = v; }
+      }
+    };
+    const jobs = [];
+    for (const o of list) { jobs.push(run(o, () => renderer.compileAsync(o, camera, scene))); await pause(); }
+    await Promise.race([Promise.allSettled(jobs), new Promise(r => setTimeout(r, 5000))]);
+    await pause();
+    for (const o of list) { run(o, () => renderer.render(scene, cam)); await pause(); }
+  }
+  const car = makeCar({ scene, camera, renderer, loader, floorY: FLOOR, small: small(), warm });
   const files = ['nos', 'turbo', 'chip', 'logo'], prog = files.map(() => 0);
-  const load = (n, i) => loader.loadAsync(`models/${n}.glb?v=20261225a`, e => { if (e.total) { prog[i] = e.loaded / e.total; onProgress(prog.reduce((a, b) => a + b) / files.length * .9); } });
+  const load = (n, i) => loader.loadAsync(`models/${n}.glb?v=20261225b`, e => { if (e.total) { prog[i] = e.loaded / e.total; onProgress(prog.reduce((a, b) => a + b) / files.length * .9); } });
   const [gN, gT, gC, gL] = await Promise.all(files.map(load));
 
   /* ---------- sfondo: nero morbido con fumo stratificato in profondita' ----------
@@ -323,8 +360,26 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
       fragmentShader: SMOKE_FS, transparent: true, depthWrite: false, fog: false,
     });
     const s = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
-    s.position.set(0, y, z); s.renderOrder = -10 + smoke.length; scene.add(s); smoke.push(s);
+    s.position.set(0, y, z); s.renderOrder = -10 + smoke.length; smoke.push(s);
   }
+  // il fumo e' sfocato per natura: si disegna a meta' risoluzione in un'immagine a parte e si appoggia dietro ai prodotti.
+  // Con l'officina aperta torna nella scena, perche' li' si intreccia con pilastri e pareti
+  const smokeScene = new THREE.Scene(); smokeScene.add(...smoke);
+  const smokeRT = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
+  const veil = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    uniforms: { t: { value: smokeRT.texture } }, transparent: true, depthWrite: false, depthTest: true, fog: false, toneMapped: false,
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, .9999, 1.); }',
+    fragmentShader: 'uniform sampler2D t; varying vec2 vUv; void main(){ gl_FragColor = texture2D(t, vUv); }',
+  }));
+  veil.frustumCulled = false; veil.renderOrder = -10; scene.add(veil);
+  const drawSmoke = inScene => {
+    if (inScene === veil.visible) { veil.visible = !inScene; (inScene ? scene : smokeScene).add(...smoke); }
+    if (inScene) return;
+    const a = renderer.getClearAlpha(); renderer.setClearAlpha(0);
+    renderer.setRenderTarget(smokeRT); renderer.clear(); renderer.render(smokeScene, camera); renderer.setRenderTarget(null);
+    renderer.setClearAlpha(a);
+  };
   const mats = {};
   const prep = (root) => root.traverse(o => {
     if (!o.isMesh) return;
@@ -652,6 +707,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
     const w = innerWidth, h = innerHeight;
     camera.aspect = w / h; camera.updateProjectionMatrix();
     renderer.setSize(w, h, false); composer.setSize(w, h);
+    { const q = renderer.getPixelRatio() / 2; smokeRT.setSize(Math.ceil(w * q), Math.ceil(h * q)); }
     bloom.resolution.set(w / 2, h / 2);
     grade.uniforms.uRes.value.set(w, h);
     glass.uniforms.uRes.value.set(w, h);
@@ -879,6 +935,7 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
 
     bloom.strength = .3 + wSm * .1;
     glassRects();
+    camera.updateMatrixWorld(); drawSmoke(carMix > 0);
     composer.render(dt);
     adapt();
   }
@@ -898,13 +955,20 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
 
   // cadenza regolare: oltre i 150 Hz (es. 240) la scena si disegna un frame si' e uno no, sempre con lo stesso passo;
   // nei reclutamenti, dove dietro c'e' solo fumo lento, bastano circa 60 immagini al secondo
-  const gaps = []; let tPrev = 0, hz = 60;
+  const gaps = []; let tPrev = 0, hz = 60, extra = 0, calmW = 0, eased = -1e9, hold = 0;
   function tick(now) {
     S.n++;
     const gap = now - tPrev; tPrev = now;
     if (gap > 1 && gap < 100) {
       gaps.push(gap);
-      if (gaps.length === 90) { gaps.sort((a, b) => a - b); hz = Math.max(hz * .5, 1000 / gaps[22]); gaps.length = 0; S.step = hz > 150 ? 2 : 1; }
+      if (gaps.length === 90) { gaps.sort((a, b) => a - b); 
+        hz = Math.max(hz * .5, 1000 / gaps[22]);
+        // scheda video occupata (es. un gioco aperto): se troppi frame saltano, la scena 3D passa a un ritmo piu' basso ma costante
+        const late = gaps.filter(g => g > 1600 / hz).length / 90, base = hz > 150 ? 2 : 1, most = Math.max(base, Math.floor(hz / 58));
+        if (late > .15) { calmW = 0; if (extra < most - base) { extra++; if (now - eased < 15000) hold = now + 60000; } }
+        else if (late < .04 && extra && ++calmW > 8 && now > hold) { extra--; calmW = 0; eased = now; }
+        S.step = Math.min(most, base + extra); gaps.length = 0;
+      }
     }
     const calm = S.q > 3.98 && qs > 3.95 && car.mix === 0 && glitch < .02 && (S.mode === 0 || S.mode === 1);
     const every = calm ? Math.max(S.step, S.step * Math.floor(hz / 58 / S.step)) : S.step;
@@ -913,11 +977,13 @@ export async function initScene(canvas, { reduced = false, onProgress = () => {}
 
   // riflessi dell'officina e shader pronti PRIMA di mostrare il sito: niente scatti dopo
 
-  try { await Promise.race([renderer.compileAsync(scene, camera), new Promise(r => setTimeout(r, 5000))]); } catch (e) { renderer.compile(scene, camera); }
+  const prodRoots = [bottle, turbo, wheel, logo];
+  try { for (const o of prodRoots) await warm(o, []); } catch (e) { console.warn('Preparazione shader', e); }
   onProgress(1);
+  live = true;
   renderer.setAnimationLoop(tick);
   // la Skyline si carica a intro finita, quando il browser e' libero (l'intro non deve rallentare)
-  setTimeout(() => (window.requestIdleCallback || (f => setTimeout(f, 1)))(() => car.load(), { timeout: 3000 }), 4200);
+  setTimeout(() => (window.requestIdleCallback || (f => setTimeout(f, 1)))(() => car.load(), { timeout: 3000 }), 9000);
 
   const pickRay = new THREE.Raycaster(), pickV = new THREE.Vector2(), tipV = new THREE.Vector3(), pickR = new THREE.Ray(), pickM = new THREE.Matrix4();
   let pickBoxes = null;
